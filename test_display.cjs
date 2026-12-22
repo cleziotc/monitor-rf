@@ -81,14 +81,13 @@ function browserTest(){
  const chrome=['google-chrome','chromium'].find(bin=>spawnSync(bin,['--version']).status===0)
  if(!chrome || process.getuid?.()===0){
   console.log('Sem Chrome disponível nesta bancada. Teste do DOM simulado concluído separadamente.')
-  return
  }
  const temp=fs.mkdtempSync(path.join(os.tmpdir(),'sentinela-'))
  try{
   const file=path.join(temp,'tv.html')
   const state=JSON.stringify({box,channels,rows})
   const setup=`<script>
-  window.fetch=async()=>({ok:true,json:async()=>${state}})
+  window.fetch=async()=>({ok:true,json:async()=>(${state})})
   setTimeout(()=>{
    const tv=document.querySelector('#hdmi>svg')
    const elapsed=document.querySelectorAll('[id^="elapsed"]')
@@ -102,15 +101,20 @@ function browserTest(){
    const ok=fits&&elapsed.length===10&&pulse.length===6&&getComputedStyle(pulse[0]).animationName==='signal'
      && !document.querySelector('input,button,a')&&document.querySelector('#bar0rf').getBBox().width>0
    document.body.setAttribute('data-verified',String(ok))
+   if(!ok)document.body.setAttribute('data-diagnostic',[innerWidth,innerHeight,rect?.width,rect?.height,
+      elapsed.length,pulse.length,pulse[0]&&getComputedStyle(pulse[0]).animationName,
+      document.querySelector('#bar0rf')?.getBBox().width,!!document.querySelector('input,button,a'),!!fits].join('/'))
   },150)
   </script>`
+  new vm.Script(setup.split('<script>')[1].split('</script>')[0])
+  if(!chrome || process.getuid?.()===0)return
   const page=html.replace('data-api="off"','data-api="on"').replace('data-display="off"','data-display="on"')
   fs.writeFileSync(file,page.replace('<script>',setup+'<script>'))
   for(const size of ['1920,1080','1280,720']){
    const result=execFileSync(chrome,['--headless','--disable-gpu','--no-first-run','--user-data-dir='+temp+'/user',
     '--window-size='+size,'--virtual-time-budget=700','--dump-dom','file://'+file],
     {encoding:'utf8',timeout:30000,stdio:['ignore','pipe','pipe']})
-   assert(result.includes('data-verified="true"'),'Conferir SVG do HDMI em '+size)
+   assert(result.includes('data-verified="true"'),'Conferir SVG do HDMI em '+size+' '+(result.match(/data-diagnostic="[^"]*"/)?.[0]||result.slice(-220)))
    console.log('Chrome HDMI OK · '+size)
   }
  }finally{fs.rmSync(temp,{recursive:true,force:true})}
