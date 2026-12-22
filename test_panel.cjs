@@ -123,6 +123,10 @@ async function adminTest(path){
   assert.equal(ui.notes.textContent,u.notes);assert.equal(ui.history.children.length,1)
   assert.equal(ui.install.disabled,false);assert.equal(ui.rollback.disabled,false)
   await ui.install.onclick();assert.equal(calls[0][0],'/update/install')
+  ctx.updates({...u,version:'0.3.0',available:false},state)
+  assert.equal(ui.phase.textContent,'Atualizado');assert(ui.install.disabled)
+  ctx.updates({...u,latest:null,available:false,message:'GitHub HTTP 404.'},state)
+  assert.match(ui.operation.textContent,/404/);assert.match(ui.github.textContent,/dispensam token/)
   ctx.updates({...u,busy:true},state)
   assert(ui.install.disabled&&ui.check.disabled&&ui.rollback.disabled)
  }

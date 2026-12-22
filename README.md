@@ -1,7 +1,7 @@
 # Monitor RF • FM Sentinela
 
 **Monitor autônomo de recepção FM em Joinville, SC**
-Versão de desenvolvimento **0.3.0-alpha.3** · BTV B13 · Linux ARM64 · dois RTL-SDR Blog V3 · Ethernet · HDMI
+Versão **0.3.0** · BTV B13 · Linux ARM64 · dois RTL-SDR Blog V3 · Ethernet · HDMI
 
 O objetivo é responder a duas perguntas de operação. O sinal de cada emissora chega ao ponto de escuta? Há áudio mesmo quando a portadora continua presente? O equipamento acompanha simultaneamente as duas frequências pelo ar, registra alterações de estado e envia alertas e recuperações pelo Telegram. O painel também funciona sem internet.
 
@@ -11,6 +11,12 @@ O objetivo é responder a duas perguntas de operação. O sinal de cada emissora
 | 02 | Jovem Pan | 91,1 MHz | RTL-SDR V3 dedicado |
 
 Cada SDR permanece sintonizado em sua emissora. O projeto dispensa servidor externo, Proxmox, Zabbix e Wi-Fi. Uma falha de recepção neste ponto, isoladamente, não comprova que o transmissor saiu do ar.
+
+## Atualização pelo painel
+
+A partir da **v0.3.0-alpha.3**, abra **Atualizações → Verificar versões** no navegador. Confira o número e as notas da release, clique em **Instalar versão** e confirme. Há uma pausa breve na aquisição. Após a reconexão, verifique a versão e os dois canais ativos. Os dados locais permanecem no BTV. Use **Voltar à anterior** se necessário.
+
+O [GitHub Releases](https://github.com/cleziotc/monitor-rf/releases) distribui as versões estáveis. As modificações do aplicativo entram no BTV quando o operador instala a nova versão. A atualização pelo painel dispensa baixar ZIP, copiar arquivos ou usar SSH.
 
 ## Experiência de operação
 
@@ -59,11 +65,11 @@ O repositório contém o software e os serviços para Linux. Não é uma imagem 
 1. Siga [Instalação no BTV B13](docs/instalacao.md) para configurar Ethernet, HTTPS e o bot.
 2. Confira o acesso de manutenção por SSH antes de ativar o HDMI exclusivo. O modo dedicado desativa os logins locais de vídeo.
 3. Calibre com as antenas e os ganhos definitivos, valide as notificações e execute o ensaio prolongado.
-4. Consulte [Atualizações e reversão](docs/atualizacoes.md) para provisionar a leitura do repositório privado e preparar novas versões.
+4. Consulte [Atualizações e reversão](docs/atualizacoes.md) para atualizar pelo painel. O repositório público dispensa token.
 
 ## Estado desta versão
 
-**Alpha de bancada.** A lógica de RF foi exercitada com sinais sintéticos. Os testes locais incluem alarmes, fila de mensagens, HTTP, mudança de endereço, restrições de escrita, verificação do pacote e reversão simulada. No B13 de Joinville, já foram observados boot automático pelo microSD, painel HDMI, painel web e aquisição simultânea. As leituras térmicas foram acompanhadas por cerca de nove horas. Faltam validar os novos controles com os dois receptores físicos, a estabilidade das USB, o Telegram real e a atualização estável. A primeira release estável deve aguardar esses ensaios.
+**Validação.** A lógica de RF foi exercitada com sinais sintéticos. Os testes locais incluem alarmes, fila de mensagens, HTTP, mudança de endereço, restrições de escrita, verificação do pacote e reversão simulada. No B13 de Joinville, já foram observados boot automático pelo microSD, painel HDMI, painel web e aquisição simultânea. As leituras térmicas foram acompanhadas por cerca de nove horas. Na instalação física, confira a estabilidade das USB, o Telegram real e a recuperação das leituras depois da primeira atualização pelo painel.
 
 | Arquivo | Responsabilidade |
 | --- | --- |
@@ -74,4 +80,4 @@ O repositório contém o software e os serviços para Linux. Não é uma imagem 
 | [admin.html](admin.html) | Configurações dos receptores, Telegram e atualizações na LAN |
 | [deploy](deploy) | Serviços systemd e tela exclusiva |
 | [scripts](scripts) | Instalação, atualização, empacotamento e publicação |
-| [Notas da versão](docs/releases/v0.3.0-alpha.3.md) | Alterações e escopo da validação |
+| [Notas da versão](docs/releases/v0.3.0.md) | Alterações e escopo da validação |

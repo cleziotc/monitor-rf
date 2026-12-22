@@ -108,13 +108,19 @@ class Thermal(unittest.TestCase):
 
     def test_alpha_install(self):
         script = runpy.run_path('scripts/atualizar-alpha.py')
+        # Exercitar o instalador de bancada com uma versão alpha mesmo em releases estáveis.
+        source = self.home/'alpha'
+        source.mkdir()
+        for name in updater.FILES - {'VERSION'} | {'scripts'}:
+            (source/name).symlink_to(Path(name).resolve())
+        (source/'VERSION').write_text('0.3.0-alpha.3')
         old = self.home/'releases/v0.3.0-alpha.2'
         old.mkdir(parents=True)
         (old/'VERSION').write_text('0.3.0-alpha.2')
         (self.home/'current').symlink_to(old)
         with patch.object(updater,'APP',self.home), patch.object(updater,'restart'), \
                 patch.object(updater,'probe',return_value=('0.3.0-alpha.2',{0,1},True)), \
-                patch.dict(script['install'].__globals__, {'build_opener':unittest.mock.MagicMock()}), \
+                patch.dict(script['install'].__globals__, {'build_opener':unittest.mock.MagicMock(),'ROOT':source}), \
                 patch('json.load',return_value={'box':{}}):
             helper=self.home/'updater.py'
             helper.write_text('# anterior')
@@ -123,6 +129,6 @@ class Thermal(unittest.TestCase):
             self.assertEqual((self.home/'previous').resolve(),old)
             app = (self.home/'current').resolve()
             self.assertEqual({f.name for f in app.iterdir()},updater.FILES)
-            self.assertEqual((app/'VERSION').read_bytes(),Path('VERSION').read_bytes())
+            self.assertEqual((app/'VERSION').read_bytes(),(source/'VERSION').read_bytes())
             updater.run('rollback')
             self.assertEqual((self.home/'current').resolve(),old)

@@ -1,12 +1,12 @@
 # Atualizações pelo GitHub
 
-A página **Atualizações** (`/atualizacoes`) aparece no painel HTTPS do equipamento instalado. O monitor consulta somente a release estável mais recente de [cleziotc/monitor-rf](https://github.com/cleziotc/monitor-rf/releases). Commits em main não são instalados automaticamente. A versão inicial é alpha e pode ainda não haver release publicada.
+A página **Atualizações** (`/atualizacoes`) aparece no painel HTTPS do equipamento instalado. O monitor consulta somente a release estável mais recente de [cleziotc/monitor-rf](https://github.com/cleziotc/monitor-rf/releases). Commits em main não são instalados automaticamente. A v0.3.0-alpha.3 já aceita o pacote v0.3.0 pelo painel. O repositório público dispensa credenciais no BTV.
 
 Compare a versão instalada com a anterior e a estável. Confira as notas, a data da consulta, o estado da Ethernet e a quantidade de canais com leitura. O histórico local exibe as últimas 20 operações concluídas, incluindo tentativas com erro. As datas seguem o horário de Joinville. A indicação de credencial refere-se à presença do arquivo na última operação. A consulta confirma o acesso.
 
 Para migrar das versões alpha.1 e alpha.2, siga as [instruções da alpha.3](releases/v0.3.0-alpha.3.md). Essa etapa atualiza o auxiliar local para reconhecer a nova página.
 
-## Preparar o acesso privado
+## Acesso opcional se o repositório passar a privado
 
 Crie um token de acesso fino do GitHub limitado ao repositório monitor-rf com Contents em leitura. Use um por equipamento ou instalação e defina expiração. Copie somente o token, em uma linha, no arquivo do BTV. Para criá-lo pela primeira vez, use uma sessão SSH privada.
 
@@ -42,9 +42,9 @@ Se o painel estiver inacessível mas o monitor ainda estiver respondendo localme
 
 ## Publicar uma versão estável
 
-Para o mantenedor, após validação em bancada e revisão, atualize VERSION com X.Y.Z, adicione docs/releases/vX.Y.Z.md com notas e leve o commit aprovado para main. Mantenha o GitHub CLI autenticado com permissão de publicação apenas na estação de desenvolvimento. Execute `bash scripts/publish.sh` nessa estação com árvore limpa e dependências de testes, incluindo Node.js. O script verifica a ponta de main, executa os testes, gera os dois artefatos e publica a tag e release com notas.
+Para disponibilizar uma modificação pelo painel, inclua o código, um novo número X.Y.Z em `VERSION` e as notas em `docs/releases/vX.Y.Z.md` no mesmo envio à `main`. O fluxo **Publicar release estável** testa, empacota e publica a versão quando `VERSION` muda na branch principal. Builds alpha ficam de fora. O fluxo também aceita a tag correspondente e execução manual na main para repetir uma publicação. Não reutilize números de versão nem mova tags existentes.
 
-- monitor-rf-vX.Y.Z.tar.gz
-- monitor-rf-vX.Y.Z.tar.gz.sha256
+- `monitor-rf-vX.Y.Z.tar.gz`
+- `monitor-rf-vX.Y.Z.tar.gz.sha256`
 
-Para testar só o empacotamento localmente, use `bash scripts/package.sh`. Não cria tag nem publica arquivos. Durante a fase alpha use instalação de bancada e mantenha a distribuição estável separada.
+Confirme os dois anexos no GitHub Releases. O botão de instalação fica disponível se a consulta encontrar uma versão estável mais nova. O operador escolhe a janela de manutenção. Para validar somente o pacote, use `bash scripts/package.sh`. A publicação manual com `scripts/publish.sh` é uma alternativa para mantenedores com GitHub CLI autenticado.
