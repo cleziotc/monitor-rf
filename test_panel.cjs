@@ -36,7 +36,7 @@ e.save.onclick().then(()=>{
  e.scene1.value='low'
  for(let i=0;i<4;i++)frame()
  assert.equal(e.state1.textContent,'Alerta')
- e.status.onclick()
+ assert.equal(e.status,undefined)
  assert.match(e.feed.children[0].textContent,/Jovem Pan/)
  e.scene1.value='usb';frame()
  assert.equal(e.state1.textContent,'Falha no receptor')
@@ -74,7 +74,7 @@ async function adminTest(path){
  const doc={getElementById:id=>registry[id],createElement:()=>new Node()}
  const rows=JSON.parse(fs.readFileSync('presets.json')).map(r=>({...r,agc:false,ppm:0,window:1}))
  rows[0].name='<img src=x>'
- const state={rows,box:{ready:true,version:'0.3.0-alpha.3'},channels:[{m:{rf:-24,rds:-38,rds_raw:-120,rds_floor:-55,clip:0},at:'agora'},{error:'USB'}]}
+ const state={indicator:{label:'Ethernet OK - RF indisponível',level:'bad'},rows,box:{ready:true,version:'0.3.0-alpha.3'},channels:[{m:{rf:-24,rds:-38,rds_raw:-120,rds_floor:-55,clip:0},at:'agora'},{error:'USB'}]}
  const bot={enabled:true,owner:'123',chat:'123',configured:true}
  const u={version:state.box.version,latest:'v0.3.0',previous:'0.3.0-alpha.2',notes:'<img src=x>',available:true,history:[{ts:10,message:'OK',version:'X'}]}
  const replies={'/state':state,'/settings':{rows,gains:[14.4,16.6],windows:[.25,1],bot},'/receivers':{retuned:[1]},'/telegram':bot,'/updates':u}
@@ -86,6 +86,8 @@ async function adminTest(path){
  await vm.runInNewContext(template.split('<script>')[1].split('</script>')[0],ctx)
  const ui=registry
  assert.equal(ui.fatal.textContent,'')
+ assert.equal(ui.mode.textContent,state.indicator.label)
+ assert.equal(ui.mode.className,'badge bad')
  if(path==='/configuracoes'){
   assert(!ui.receivers.html.includes('<img'))
   assert.equal(ui.station0.textContent,rows[0].name)
@@ -107,8 +109,9 @@ async function adminTest(path){
   await ui.install.onclick();assert.equal(calls[0][0],'/update/install')
   ctx.updates({...u,version:'0.3.0',available:false},state)
   assert.equal(ui.phase.textContent,'Atualizado');assert(ui.install.disabled)
-  ctx.updates({...u,latest:null,available:false,message:'GitHub HTTP 404.'},state)
-  assert.match(ui.operation.textContent,/404/);assert.match(ui.github.textContent,/dispensam token/)
+  ctx.updates({...u,latest:null,available:false,message:'HTTP 404.'},state)
+  assert.match(ui.operation.textContent,/404/);assert.equal(ui.github,undefined)
+  assert.equal(ui.phase.textContent,'Confira o aviso')
   ctx.updates({...u,busy:true},state)
   assert(ui.install.disabled&&ui.check.disabled&&ui.rollback.disabled)
  }

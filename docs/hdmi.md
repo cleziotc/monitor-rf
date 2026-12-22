@@ -1,6 +1,6 @@
 # Tela HDMI do FM Sentinela
 
-A partir da v0.3.1, a TV mostra um painel exclusivo para leitura. O layout usa uma área de 1920 × 1080 e mantém a proporção em outras resoluções. A tela reserva uma margem externa, mostra o relógio de Joinville e o endereço HTTPS do equipamento. CPU e DDR têm temperatura, pico em 24 horas e limite quando informados pelo sistema. O painel local continua consultando o monitor pela interface interna se a Ethernet perder o endereço.
+A partir da v0.3.1, a TV mostra um painel exclusivo para leitura. O layout usa uma área de 1920 × 1080 e mantém a proporção em outras resoluções. A tela reserva uma margem externa, mostra o relógio no horário de Brasília e o endereço HTTPS do equipamento. CPU e DDR têm temperatura, pico em 24 horas e limite quando informados pelo sistema. O painel local continua consultando o monitor pela interface interna se a Ethernet perder o endereço.
 
 ## Como ler as ocorrências
 

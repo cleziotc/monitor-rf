@@ -11,7 +11,7 @@ A cada bloco de 250 ms, o serviço registra os níveis usados pelo painel. O gra
 | 30 dias | 30 minutos |
 | 90 dias | 90 minutos |
 
-Os gráficos preservam os extremos de cada intervalo. Toque ou mova o ponteiro para ler os valores. As lacunas indicam intervalos inteiros sem amostras válidas. Um ponto pode representar um intervalo parcial. O arquivo CSV usa ponto e vírgula e horário de Joinville. Os gráficos térmicos mostram a máxima e a faixa de variação. O CSV informa o horário do pico. As barras mantêm o pico móvel de 24 horas. A TV continua mostrando os sensores disponíveis.
+Os gráficos preservam os extremos de cada intervalo. Toque ou mova o ponteiro para ler os valores. As lacunas indicam intervalos inteiros sem amostras válidas. Um ponto pode representar um intervalo parcial. O arquivo CSV usa ponto e vírgula e horário de Brasília. Os gráficos térmicos mostram a máxima e a faixa de variação. O CSV informa o horário do pico. As barras mantêm o pico móvel de 24 horas. A TV continua mostrando os sensores disponíveis.
 
 **Logs** permite combinar emissora, período, parâmetro e classificação. Alertas indicam quedas confirmadas pelos temporizadores. Falhas do receptor incluem perda de leitura e saturação. Normalizações registram o retorno. Uma evolução de áudio baixo para possível silêncio deixa outro registro. A lista mostra 50 ocorrências por página, com ordenação por horário. Os eventos transitórios do Monitor e da TV compartilham o mesmo relógio e a mesma prioridade.
 

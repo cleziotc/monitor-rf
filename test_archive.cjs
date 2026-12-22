@@ -3,9 +3,11 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),vm=require('nod
 const html=fs.readFileSync('painel.html','utf8')
 for(const file of ['painel.html','admin.html']){
  const text=fs.readFileSync(file,'utf8')
- assert.doesNotMatch(text,/rtl[ -]?sdr|R820T/i)
+ assert.doesNotMatch(text,/rtl[ -]?sdr|R820T|joinville|github|cleziotc|Temperatura do BTV|RF real/i)
  for(const link of ['analiticos','logs','configuracoes','atualizacoes'])assert(text.includes('href="/'+link+'"'))
 }
+assert.doesNotMatch(html,/\/status|id="status"/)
+assert.match(html,/<h2>Temperatura do sistema<\/h2>/)
 async function test(pathname){
  const nodes={},calls=[]
  let blob,clicked
@@ -23,7 +25,7 @@ async function test(pathname){
   click(){clicked=this.download}
  }
  new Node().innerHTML=html.split('<script>')[0]
- const state={live:true,rows:JSON.parse(fs.readFileSync('presets.json')),box:{ready:true,version:'0.4.0',ip:'192.0.2.1',port:8443},
+ const state={live:true,indicator:{label:'Ethernet OK - RF OK',level:'ok'},rows:JSON.parse(fs.readFileSync('presets.json')),box:{ready:true,version:'0.4.0',ip:'192.0.2.1',port:8443},
   channels:[0,1].map(()=>({m:{audio:-20,rf:-24,pilot:-20,rds:-34},active:{audio:'Alerta'},below:{},
    incidents:['active','recent','resolved'].map((state,i)=>({key:['audio','pilot','rf'][i],state,label:'L+R',since:'12:00:10',seconds:130}))}))}
  const common={stations:[[1,1,'<b>FM',88.3],[2,2,'Jovem Pan',91.1]],live:true}
@@ -36,8 +38,9 @@ async function test(pathname){
   fetch:async url=>{calls.push(url);return {ok:true,json:async()=>url==='/state'?state:url.includes('/logs')?logs:data}}}
  vm.runInNewContext(html.split('<script>')[1].split('</script>')[0],ctx)
  await new Promise(done=>setImmediate(done))
+ assert.equal(nodes.mode.textContent,'Ethernet OK - RF OK')
  if(pathname==='/'){
-  assert.equal(nodes.previewArea.hidden,true)
+  assert.equal(nodes.status,undefined)
   assert.match(nodes.stack0.html,/inc active/)
   assert.match(nodes.stack1.html,/inc recent/)
   assert.match(nodes.stack0.html,/inc resolved/)
@@ -78,7 +81,7 @@ function verifyChrome(){
      const stations=[[1,1,'Classic Pan',88.3],[2,2,'Jovem Pan',91.1]]
      const rows=${fs.readFileSync('presets.json','utf8')}
      const incidents=['active','recent','resolved'].map((state,i)=>({key:['audio','rf','pilot'][i],state,label:'Falha',since:'10:10:10',seconds:10}))
-     if(url==='/state')return {live:true,rows,channels:rows.map(()=>({incidents,active:{audio:'Alerta'},below:{},m:{audio:-40,rf:-24,pilot:-25,rds:-37}}))}
+     if(url==='/state')return {live:true,indicator:{label:'Ethernet OK - RF OK',level:'ok'},rows,channels:rows.map(()=>({incidents,active:{audio:'Alerta'},below:{},m:{audio:-40,rf:-24,pilot:-25,rds:-37}}))}
      if(url.startsWith('/api/logs'))return {live:true,stations,count:1,rows:[[1800000100,1,'rf','alert','RF baixa']]}
      return {live:true,stations,station:1,start:1800000000,end:1800003540,step:1,rows:[[0,...Array(7).fill([-40,-30,-20]).flat()]],heat:[['cpu',1,61000,63100,1800000080]]}
     }})

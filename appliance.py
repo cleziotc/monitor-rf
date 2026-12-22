@@ -18,6 +18,45 @@ STATUS = Path('/opt/monitor-rf/update.json')
 ACTIONS = ('check', 'install', 'rollback')
 
 
+def panel_indicator(data):
+    """Um único indicador para o navegador e o HDMI, independente dos alarmes de áudio."""
+    if not data['live']:
+        return dict(label='Simulação', level='warn')
+    channels = data['channels']
+    box = data.get('box')
+    online = bool(box and box['ready'] and box['ip'])
+    network = 'Ethernet OK' if online else 'Sem Ethernet'
+    if any(c['error'] for c in channels):
+        rf, level = 'RF indisponível', 'bad'
+    elif any('rf' in c['active'] for c in channels):
+        rf, level = 'RF em alerta', 'bad'
+    elif len(channels) != 2 or any(not c['m'] for c in channels):
+        rf, level = 'Aguardando RF', 'warn'
+    elif any(c['below']['rf'] for c in channels):
+        rf, level = 'RF baixa', 'warn'
+    else:
+        rf, level = 'RF OK', 'ok'
+    if not box:
+        return dict(label=rf, level=level)
+    return dict(label=f'{network} - {rf}', level=level if online else 'bad')
+
+
+def update_text(text):
+    """Adapta mensagens de auxiliares antigos sem reescrever os registros locais."""
+    if not text:
+        return ''
+    match = re.match(r'GitHub HTTP (\d{3})\b', text, re.I)
+    if match:
+        code = match[1]
+        reason = ('Versão estável não encontrada ou indisponível.' if code == '404'
+                  else 'Não foi possível acessar o serviço de atualizações.')
+        return f'HTTP {code}. {reason} Tente novamente mais tarde.'
+    text = re.sub(r'https?://[^\s/]*github(?:usercontent)?\.com\b\S*|cleziotc/monitor-rf|github',
+                  'serviço de atualizações', text, flags=re.I)
+    return text.replace('Consultando as releases…', 'Consultando versões…').replace(
+        'A release mudou.', 'A versão disponível mudou.')
+
+
 def address(iface):
     if not re.fullmatch(r'[A-Za-z0-9_.-]{1,15}', iface):
         raise ValueError('Interface inválida')
@@ -169,6 +208,12 @@ class Appliance:
             data = json.loads(STATUS.read_text())
         except (OSError, ValueError):
             data = {'message':'Nenhuma consulta realizada.'}
+        data.pop('access', None)
+        for key in ('message', 'notes'):
+            if key in data:
+                data[key] = update_text(data[key])
+        for item in data.get('history', []):
+            item['message'] = update_text(item.get('message'))
         try:
             previous = (STATUS.parent/'previous/VERSION').read_text().strip()
         except OSError:

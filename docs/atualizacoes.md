@@ -2,7 +2,7 @@
 
 A página **Atualizações** (`/atualizacoes`) aparece no painel HTTPS do equipamento instalado. O monitor consulta somente a release estável mais recente de [cleziotc/monitor-rf](https://github.com/cleziotc/monitor-rf/releases). Commits em main não são instalados automaticamente. A v0.3.0-alpha.3 já aceita o pacote v0.3.0 pelo painel. O repositório público dispensa credenciais no BTV.
 
-Compare a versão instalada com a anterior e a estável. Confira as notas, a data da consulta, o estado da Ethernet e a quantidade de canais com leitura. O histórico local exibe as últimas 20 operações concluídas, incluindo tentativas com erro. As datas seguem o horário de Joinville. A indicação de credencial refere-se à presença do arquivo na última operação. A consulta confirma o acesso.
+Compare a versão instalada com a anterior e a estável. Confira as notas, a data da consulta, o estado da Ethernet e a quantidade de canais com leitura. O histórico local exibe as últimas 20 operações concluídas, incluindo tentativas com erro. As datas seguem o horário de Brasília. Na v0.4.1, o painel preserva os códigos HTTP para diagnóstico e omite a origem da distribuição, inclusive nas mensagens de operações anteriores.
 
 Para migrar das versões alpha.1 e alpha.2, siga as [instruções da alpha.3](releases/v0.3.0-alpha.3.md). Essa etapa atualiza o auxiliar local para reconhecer a nova página.
 

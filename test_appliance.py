@@ -24,6 +24,36 @@ class Panel(unittest.TestCase):
         command.side_effect = OSError()
         self.assertIsNone(appliance.address('eth0'))
 
+    def test_header_health(self):
+        channels = [dict(error=None, active={}, below={'rf':0}, m={'rf':-23}) for _ in range(2)]
+        data = dict(box=dict(ready=True, ip='192.0.2.5'), live=True, channels=channels)
+        indicator = lambda: appliance.panel_indicator(data)
+        self.assertEqual(indicator(), dict(label='Ethernet OK - RF OK', level='ok'))
+        channels[0]['below']['rf'] = .25
+        self.assertEqual(indicator()['label'], 'Ethernet OK - RF baixa')
+        channels[0]['active']['rf'] = 'RF baixa'
+        self.assertEqual(indicator()['level'], 'bad')
+        channels[1]['error'] = 'USB'
+        self.assertEqual(indicator()['label'], 'Ethernet OK - RF indisponível')
+        data['box']['ready'] = False
+        self.assertIn('Sem Ethernet', indicator()['label'])
+        data['live'] = False
+        self.assertEqual(indicator()['label'], 'Simulação')
+
+    def test_update_messages_for_installed_helper(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(appliance, 'STATUS', Path(folder)/'update.json'):
+            box = appliance.Appliance('eth0',8443)
+            original = dict(message='GitHub HTTP 404. Confira o repositório.', access=True,
+                            history=[dict(message='GitHub HTTP 403.')],
+                            notes='Melhorias em https://github.com/cleziotc/monitor-rf e GitHub.')
+            appliance.STATUS.write_text(json.dumps(original))
+            result = box.update_info()
+            self.assertNotRegex(json.dumps(result).lower(), 'github|cleziotc')
+            self.assertNotIn('access', result)
+            self.assertIn('HTTP 404', result['message'])
+            self.assertIn('HTTP 403', result['history'][0]['message'])
+            self.assertEqual(json.loads(appliance.STATUS.read_text()),original)
+
     def test_local_is_read_only(self):
         app = monitor.Monitor(json.loads(Path('presets.json').read_text()),print)
         box = appliance.Appliance('eth0',8443)

@@ -1,7 +1,7 @@
 # Monitor RF • FM Sentinela
 
-**Monitor autônomo de recepção FM em Joinville, SC**
-Versão **0.4.0** · BTV B13 · Linux ARM64 · dois receptores dedicados · Ethernet · HDMI
+**Monitor autônomo de recepção FM**
+Versão **0.4.1** · BTV B13 · Linux ARM64 · dois receptores dedicados · Ethernet · HDMI
 
 O objetivo é responder a duas perguntas de operação. O sinal de cada emissora chega ao ponto de escuta? Há áudio mesmo quando a portadora continua presente? O equipamento acompanha simultaneamente as duas frequências pelo ar, registra alterações de estado e envia alertas e recuperações pelo Telegram. O painel também funciona sem internet.
 
@@ -20,13 +20,15 @@ O [GitHub Releases](https://github.com/cleziotc/monitor-rf/releases) distribui a
 
 ## Experiência de operação
 
+O cabeçalho exibe **Ethernet OK - RF OK** quando o painel de rede está disponível e os dois canais têm leituras de RF normais. O indicador diferencia a espera pela primeira leitura, o sinal abaixo do limite, o alarme de RF e a falha de recepção. Áudio, piloto e RDS continuam com indicadores independentes por canal.
+
 - **HDMI** — o Linux dedicado inicia direto no painel, em tela cheia e apenas para leitura. O cabeçalho informa a URL com o IPv4 obtido pela Ethernet. Se faltar cabo ou DHCP, a tela informa que aguarda um endereço. A aquisição e o painel local usam processos independentes do acesso pela LAN.
 - **Painel na rede** — abra o endereço HTTPS exibido na TV pelo celular ou computador. Cada medidor possui um controle deslizante de nível mínimo e um tempo de disparo de 1 a 300 segundos. Os ajustes são independentes por emissora e sobrevivem a reinicializações.
-- **[Dados analíticos](docs/historico.md)** — gráficos de áudio, RF, piloto e RDS, diagnósticos por emissora e temperatura do BTV. Consulte até 90 dias e exporte o período em CSV. A TV mantém temperatura e pico de 24 horas.
+- **[Dados analíticos](docs/historico.md)** — gráficos de áudio, RF, piloto e RDS, diagnósticos por emissora e temperatura do sistema. Consulte até 90 dias e exporte o período em CSV. A TV mantém temperatura e pico de 24 horas.
 - **[Logs](docs/historico.md)** — alertas, falhas e normalizações por emissora, com filtros, classificação e até 90 dias de histórico persistente.
 - **Configurações** — ajuste nome, frequência, ganho manual ou AGC do sintonizador, correção em ppm e janela de RDS por canal. Confira RF, saturação, piso de ruído e RDS por bloco em tempo real. Mudar a sintonia reabre somente o receptor alterado.
 - **Telegram** — cadastre o bot em Configurações e use **Enviar teste** para conferir o destino. Um bot exclusivo responde ao proprietário no privado. Use `/status` ou `/ultimo` para consultar as últimas leituras dos dois canais. Os alertas ficam em fila local quando falta internet.
-- **Atualizações** — consulte as versões instalada, anterior e estável, as notas do GitHub e o histórico local. Instalação e reversão exigem confirmação. O monitor confere o SHA-256 do pacote e verifica o serviço após a troca.
+- **Atualizações** — consulte as versões instalada, anterior e estável, as notas da versão e o histórico local. Instalação e reversão exigem confirmação. O monitor confere o SHA-256 do pacote e verifica o serviço após a troca.
 
 ## Alertas no monitor web e no HDMI
 
@@ -76,7 +78,7 @@ O repositório contém o software e os serviços para Linux. Não é uma imagem 
 
 ## Estado desta versão
 
-**Validação.** A lógica de RF foi exercitada com sinais sintéticos. Os testes locais incluem alarmes, fila de mensagens, HTTP, mudança de endereço, restrições de escrita, verificação do pacote e reversão simulada. No B13 de Joinville, já foram observados boot automático pelo microSD, painel HDMI, painel web e aquisição simultânea. As leituras térmicas foram acompanhadas por cerca de nove horas. Na instalação física, confira a estabilidade das USB, o Telegram real e a recuperação das leituras depois da primeira atualização pelo painel.
+**Validação.** A lógica de RF foi exercitada com sinais sintéticos. Os testes locais incluem alarmes, fila de mensagens, HTTP, mudança de endereço, restrições de escrita, verificação do pacote e reversão simulada. No B13, já foram observados boot automático pelo microSD, painel HDMI, painel web e aquisição simultânea. As leituras térmicas foram acompanhadas por cerca de nove horas. Na instalação física, confira a estabilidade das USB, o Telegram real e a recuperação das leituras depois da primeira atualização pelo painel.
 
 | Arquivo | Responsabilidade |
 | --- | --- |
@@ -87,4 +89,4 @@ O repositório contém o software e os serviços para Linux. Não é uma imagem 
 | [admin.html](admin.html) | Configurações dos receptores, Telegram e atualizações na LAN |
 | [deploy](deploy) | Serviços systemd e tela exclusiva |
 | [scripts](scripts) | Instalação, atualização, empacotamento e publicação |
-| [Notas da versão](docs/releases/v0.4.0.md) | Alterações e escopo da validação |
+| [Notas da versão](docs/releases/v0.4.1.md) | Alterações e escopo da validação |

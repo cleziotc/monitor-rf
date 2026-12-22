@@ -21,9 +21,10 @@ const box={ip:'192.168.1.101',port:8443,ready:true,version:'0.3.1',thermal:{ts:1
 const rows=JSON.parse(fs.readFileSync('presets.json'))
 const incidents=['audio','pilot','rds','rf','sdr'].map((key,i)=>({key,label:'Alarme',state:i<3?'active':i===3?'recent':'resolved',since:'11:52:20',until:i<3?null:'11:52:42',seconds:i<3?41:22}))
 const channels=[0,1].map(()=>({m:{rf:-16.3,pilot:-44.1,audio:-42.7,rds:-58.1},below:{},active:{audio:'Alarme',pilot:'Alarme',rds:'Alarme'},incidents}))
+const indicator={label:'Ethernet OK - RF OK',level:'ok'}
 let poll,offline=false,reloaded=false
 const controller={document,AbortSignal,setTimeout:fn=>poll=fn,location:{reload(){reloaded=true}},
- fetch:async url=>{assert.equal(url,'/state');return {ok:!offline,json:async()=>({box,rows,channels})}}}
+ fetch:async url=>{assert.equal(url,'/state');return {ok:!offline,json:async()=>({box,rows,channels,indicator})}}}
 const ctx=vm.createContext(controller)
 vm.runInContext(source,ctx)
 async function run(){
@@ -35,6 +36,7 @@ async function run(){
  assert.equal((first.match(/class="pulse"/g)||[]).length,6)
  assert.doesNotMatch(first,/input|button|href=/)
  assert.match(first,/192.168.1.101:8443/)
+ assert.match(first,/Ethernet OK - RF OK/)
  assert.match(nodes.tvheat.html,/61,8 °C/)
  assert.equal(nodes.val0rf.textContent,'-16,3 dBFS')
  assert.equal(nodes.elapsed0audio.textContent,'00:00:41')
@@ -48,11 +50,13 @@ async function run(){
  channels[0].m=null
  channels[1].below={rf:1}
  rows[0].name='<img onerror="x">'
+ indicator.label='Sem Ethernet - Aguardando RF'
+ indicator.level='bad'
  box.ready=false
  await poll()
  assert.match(main.html,/&lt;img/)
  assert.doesNotMatch(main.html,/<img/)
- assert.match(main.html,/SEM REDE/)
+ assert.match(main.html,/Sem Ethernet - Aguardando RF/)
  assert.equal(nodes.val0audio.textContent,'—')
  assert.equal(nodes.val1audio.textContent,'—')
  assert.equal(nodes.bar1audio.getAttribute('width'),'0')
@@ -85,7 +89,7 @@ function browserTest(){
  const temp=fs.mkdtempSync(path.join(os.tmpdir(),'sentinela-'))
  try{
   const file=path.join(temp,'tv.html')
-  const state=JSON.stringify({box,channels,rows})
+  const state=JSON.stringify({box,channels,rows,indicator})
   const setup=`<script>
   window.fetch=async()=>({ok:true,json:async()=>(${state})})
   setTimeout(()=>{

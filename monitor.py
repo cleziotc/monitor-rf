@@ -594,6 +594,7 @@ def handler(monitor, password, box=None, display=False):
                 data = monitor.state(display=display, web=not display)
                 if box:
                     data['box'] = box.info(display)
+                data['indicator'] = appliance.panel_indicator(data)
                 self.reply(200, json.dumps(data).encode())
             else:
                 self.reply(404,b'{}')
