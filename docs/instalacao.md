@@ -55,6 +55,18 @@ A v0.4.2 gera cartões PNG no equipamento com a biblioteca Cairo da instalação
 
 O serviço grava `/var/lib/monitor-rf/telegram.json` com modo 0600. Proteja as cópias de segurança desse arquivo. O painel não devolve o token salvo. Deixar o campo vazio conserva o token. Desativar suspende também a consulta de comandos. A fila SQLite é separada por destino e guarda até 500 mensagens. Ao reativar o mesmo destino, as pendências podem ser reenviadas. Em instalações anteriores, as variáveis de ambiente do bot continuam como opção inicial até o primeiro salvamento pela página.
 
+#### Relatório diário
+
+1. No navegador, abra **Configurações → Alertas pelo Telegram**. Com o bot ativo, ligue **Relatório diário · últimas 24 h**. A atualização mantém o recurso desligado até você escolher ativá-lo.
+2. Escolha hora e minuto no campo **Horário de Brasília**. O padrão sugerido é 08:00. O fuso é `America/Sao_Paulo`, independentemente do celular usado.
+3. Clique em **Salvar Telegram**. Para manter o token já cadastrado, deixe o campo em branco. Para um destino já validado, é possível alterar o horário mesmo sem internet.
+
+O relatório vai ao mesmo destino dos alertas e usa as 24 horas anteriores à geração. Traz os totais de todas as falhas, até cinco ocorrências recentes e o cartão gráfico de `/falhas`. Sem ocorrências, confirma a ausência de falhas registradas. A consulta manual continua disponível ao proprietário no privado e não interfere na agenda.
+
+Cada destino recebe no máximo um agendamento por data. Se o horário já passou ao ativar, o primeiro agendamento fica para amanhã. Mudar o horário depois de gerar o relatório de hoje não gera outro para o mesmo destino. Se o sistema estava desligado no horário previsto, tenta gerar o relatório ao voltar naquele dia, sem recriar dias passados. Se faltar internet, a fila local aguarda o retorno da conexão. O registro da data ocorre na mesma transação que inclui o relatório na fila. Isso evita novo agendamento após reiniciar, mas uma entrega sem confirmação do Telegram ainda pode ser repetida.
+
+Para interromper os envios automáticos, desligue **Relatório diário** e salve. Isso cancela relatórios pendentes, preservando os alertas normais. Desativar o bot também desliga o agendamento.
+
 ## HDMI exclusivo
 
 O B13 de bancada expôs a Mali em `card0` e o controlador Meson em `card1`. O Xorg tentou usar a Mali como dispositivo principal e terminou com `no screens found`. O painel abriu no monitor Full HD com o driver `modesetting`, `AutoAddGPU` desativado, `AccelMethod` em `none` e o controlador HDMI selecionado por `kmsdev`.

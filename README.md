@@ -1,7 +1,7 @@
 # Monitor RF • FM Sentinela
 
 **Monitor autônomo de recepção FM**
-Versão **0.4.2** · BTV B13 · Linux ARM64 · dois receptores dedicados · Ethernet · HDMI
+Versão **0.4.3** · BTV B13 · Linux ARM64 · dois receptores dedicados · Ethernet · HDMI
 
 O objetivo é responder a duas perguntas de operação. O sinal de cada emissora chega ao ponto de escuta? Há áudio mesmo quando a portadora continua presente? O equipamento acompanha simultaneamente as duas frequências pelo ar, registra alterações de estado e envia alertas e recuperações pelo Telegram. O painel também funciona sem internet.
 
@@ -27,7 +27,7 @@ O cabeçalho exibe **Ethernet OK - RF OK** quando o painel de rede está dispon�
 - **[Dados analíticos](docs/historico.md)** — gráficos de áudio, RF, piloto e RDS, diagnósticos por emissora e temperatura do sistema. Consulte até 90 dias e exporte o período em CSV. A TV mantém temperatura e pico de 24 horas.
 - **[Logs](docs/historico.md)** — alertas, falhas e normalizações por emissora, com filtros, classificação e até 90 dias de histórico persistente.
 - **Configurações** — ajuste nome, frequência, ganho manual ou AGC do sintonizador, correção em ppm e janela de RDS por canal. Confira RF, saturação, piso de ruído e RDS por bloco em tempo real. Mudar a sintonia reabre somente o receptor alterado.
-- **Telegram** — cadastre o bot em Configurações e use **Enviar teste** para conferir o destino. Um bot exclusivo responde ao proprietário no privado. Use `/status` ou `/ultimo` para consultar as últimas leituras dos dois canais. Use `/falhas` para ver o [relatório das últimas 24 horas](docs/historico.md#duração-e-relatório-de-24-horas) com as durações. Alertas e normalizações trazem gráficos dos últimos 60 segundos disponíveis e ficam em fila local quando falta internet.
+- **Telegram** — cadastre o bot em Configurações e use **Enviar teste** para conferir o destino. Um bot exclusivo responde ao proprietário no privado. Use `/status` ou `/ultimo` para consultar as últimas leituras dos dois canais. Use `/falhas` para ver o [relatório das últimas 24 horas](docs/historico.md#duração-e-relatório-de-24-horas) com as durações. Em Configurações, escolha o horário de Brasília para o [relatório diário opcional](docs/instalacao.md#relatório-diário). Alertas e normalizações trazem gráficos dos últimos 60 segundos disponíveis e ficam em fila local quando falta internet.
 - **Atualizações** — consulte as versões instalada, anterior e estável, as notas da versão e o histórico local. Instalação e reversão exigem confirmação. O monitor confere o SHA-256 do pacote e verifica o serviço após a troca.
 
 ## Alertas no monitor web e no HDMI
@@ -89,4 +89,4 @@ O repositório contém o software e os serviços para Linux. Não é uma imagem 
 | [admin.html](admin.html) | Configurações dos receptores, Telegram e atualizações na LAN |
 | [deploy](deploy) | Serviços systemd e tela exclusiva |
 | [scripts](scripts) | Instalação, atualização, empacotamento e publicação |
-| [Notas da versão](docs/releases/v0.4.2.md) | Alterações e escopo da validação |
+| [Notas da versão](docs/releases/v0.4.3.md) | Alterações e escopo da validação |

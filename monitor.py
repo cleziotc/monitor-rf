@@ -23,11 +23,20 @@ import threading
 import time
 import urllib.request
 from urllib.parse import parse_qsl
+from zoneinfo import ZoneInfo
 
 import radio
 import appliance
 
 ROOT = Path(__file__).resolve().parent
+BRASILIA = ZoneInfo('America/Sao_Paulo')
+DEFAULT_DAILY_TIME = '08:00'
+
+
+def brasilia_now():
+    return dt.datetime.now(BRASILIA)
+
+
 LABELS = dict(audio='Áudio baixo', rf='RF baixa', pilot='Piloto baixo', rds='Energia RDS baixa')
 RF_KEYS = {'name','mhz','gain','agc','ppm','window'}
 RF_DEFAULTS = dict(agc=False, ppm=0, window=1)
@@ -474,7 +483,7 @@ def daily_notice(now, stations, closed, ongoing, page=1, dropped=0):
             items.append((end,begin,identity,key,active))
     items.sort(reverse=True)
     def date(ts):
-        return dt.datetime.fromtimestamp(ts).astimezone().strftime('%d/%m %H:%M')
+        return dt.datetime.fromtimestamp(ts,BRASILIA).strftime('%d/%m %H:%M')
     period = date(start)+' → '+date(now)
     total = union_seconds((b,e) for e,b,*_ in items)
     lines = ['📋 FM Sentinela  ·  Últimas 24 h',period,
@@ -503,7 +512,7 @@ def daily_notice(now, stations, closed, ongoing, page=1, dropped=0):
         for end,begin,(_,name,_),k,active in items[(page-1)*5:page*5]:
             icon = '🔴' if active else '✅'
             label = name if len(name)<=20 else name[:19]+'…'
-            when = dt.datetime.fromtimestamp(begin).strftime('%d/%m %H:%M:%S')
+            when = dt.datetime.fromtimestamp(begin,BRASILIA).strftime('%d/%m %H:%M:%S')
             lines.append(f'{icon} {when}  {label} · {NAMES[k]}  {duration(end-begin)}')
         if page<pages:
             lines.append(f'Mais ocorrências → /falhas {page+1}')
@@ -545,15 +554,34 @@ class Queue:
         self.path = str(path)
         with sqlite3.connect(self.path) as db:
             db.execute('CREATE TABLE IF NOT EXISTS outbox(id INTEGER PRIMARY KEY AUTOINCREMENT, body TEXT)')
-            if 'graphic' not in {r[1] for r in db.execute('PRAGMA table_info(outbox)')}:
+            columns = {r[1] for r in db.execute('PRAGMA table_info(outbox)')}
+            if 'graphic' not in columns:
                 db.execute('ALTER TABLE outbox ADD COLUMN graphic TEXT')
+            if 'report_day' not in columns:
+                db.execute('ALTER TABLE outbox ADD COLUMN report_day TEXT')
+            db.execute('CREATE TABLE IF NOT EXISTS daily_report(id INTEGER PRIMARY KEY, day TEXT)')
+            self.last_day = db.execute("SELECT coalesce(max(day),'') FROM daily_report").fetchone()[0]
 
-    def put(self, body):
+    def put(self, body, report_day=None):
         with sqlite3.connect(self.path) as db:
+            if report_day:
+                # A data e a mensagem entram na mesma transação, inclusive após reinício.
+                changed = db.execute('''INSERT INTO daily_report(id,day) VALUES(1,?)
+                    ON CONFLICT(id) DO UPDATE SET day=excluded.day
+                    WHERE daily_report.day<excluded.day''', (report_day,))
+                if not changed.rowcount:
+                    return False
             graphic = getattr(body,'graphic',None)
-            db.execute('INSERT INTO outbox(body,graphic) VALUES (?,?)',
-                       (str(body),json.dumps(graphic,separators=(',',':')) if graphic else None))
+            db.execute('INSERT INTO outbox(body,graphic,report_day) VALUES (?,?,?)',
+                       (str(body),json.dumps(graphic,separators=(',',':')) if graphic else None,report_day))
             db.execute('DELETE FROM outbox WHERE id <= (SELECT max(id)-500 FROM outbox)')
+        if report_day:
+            self.last_day = report_day
+        return True
+
+    def cancel_reports(self):
+        with sqlite3.connect(self.path) as db:
+            db.execute('DELETE FROM outbox WHERE report_day IS NOT NULL')
 
     def flush(self, send):
         with sqlite3.connect(self.path) as db:
@@ -811,6 +839,7 @@ class Bot:
         self.path = folder/'telegram.json'
         self.lock = threading.Lock()
         self.signal = threading.Event()
+        self.reschedule = threading.Event()
         self.message = ''
         self.config = dict(token=token, owner=owner, chat=owner, enabled=bool(token and owner))
         if self.path.exists():
@@ -824,14 +853,24 @@ class Bot:
     def public(self):
         c = self.config
         return dict(owner=c['owner'], chat=c['chat'], enabled=c['enabled'],
+                    daily_enabled=c.get('daily_enabled',False),
+                    daily_time=c.get('daily_time',DEFAULT_DAILY_TIME),
                     configured=bool(c['token']), message=self.message)
 
     def configure(self, req):
-        if not isinstance(req,dict) or set(req) != {'enabled','owner','chat','token'}:
+        fields = {'enabled','owner','chat','token'}
+        if not isinstance(req,dict) or set(req) not in (fields,fields|{'daily_enabled','daily_time'}):
             raise ValueError('Informe os dados do bot.')
         if type(req['enabled']) is not bool or any(not isinstance(req[k],str) for k in ('token','owner','chat')):
             raise ValueError('Dados do bot inválidos.')
+        now = brasilia_now()
         with self.lock:
+            daily = req.get('daily_enabled',self.config.get('daily_enabled',False))
+            hour = req.get('daily_time',self.config.get('daily_time',DEFAULT_DAILY_TIME))
+            if (type(daily) is not bool or not isinstance(hour,str)
+                    or not re.fullmatch(r'(?:[01][0-9]|2[0-3]):[0-5][0-9]',hour)):
+                raise ValueError('Horário inválido.')
+            daily = daily and req['enabled']
             token = req['token'].strip() or self.config['token']
             owner = req['owner'].strip()
             chat = req['chat'].strip() or owner
@@ -840,19 +879,58 @@ class Bot:
             if ((owner and not re.fullmatch('[1-9][0-9]{0,15}',owner)) or
                     (chat and chat != owner and not re.fullmatch('-[1-9][0-9]{0,15}',chat))):
                 raise ValueError('Use o ID privado do proprietário e, opcionalmente, um ID de grupo negativo.')
-            if req['enabled']:
+            # O agendamento local continua editável sem internet para um
+            # destino já validado. Mudanças de credenciais exigem validação.
+            same_bot = (self.config['enabled'] and token==self.config['token']
+                        and owner==self.config['owner'] and chat==self.config['chat'])
+            if req['enabled'] and not same_bot:
                 if not owner or not token:
                     raise ValueError('Para ativar, informe o ID do proprietário e o token.')
                 tg_api(token,'getMe')
                 tg_api(token,'getChat',chat_id=int(chat))
-            cfg = dict(enabled=req['enabled'],token=token,owner=owner,chat=chat)
+            cfg = dict(enabled=req['enabled'],token=token,owner=owner,chat=chat,
+                       daily_enabled=daily,daily_time=hour)
+            if daily:
+                unchanged = all(cfg[k]==self.config.get(k) for k in ('daily_enabled','daily_time','chat'))
+                # Uma ativação à tarde não dispara o relatório da manhã.
+                first = now.date()+dt.timedelta(days=int(now.strftime('%H:%M')>hour))
+                cfg['daily_from'] = (self.config.get('daily_from') if unchanged else None) or first.isoformat()
             queue = self.outbox(cfg)
+            if self.queue and (not daily or self.config['chat']!=chat):
+                self.queue.cancel_reports()
             write_json(self.path,cfg)
             self.queue = queue
-            self.message = 'Bot validado.' if queue else 'Envio desativado.'
+            self.message = 'Configuração salva.' if queue else 'Envio desativado.'
             self.config = cfg
             self.signal.set()
+            self.reschedule.set()
         return self.public()
+
+    def schedule_once(self, monitor, now):
+        """Registra no máximo um relatório por data local e destino."""
+        today = now.date().isoformat()
+        with self.lock:
+            c, q = self.config, self.queue
+            if (not q or not c.get('daily_enabled') or today<c['daily_from']
+                    or today<=q.last_day or now.strftime('%H:%M')<c['daily_time']):
+                return False
+        # O relatório consulta o histórico sem bloquear o bot ou a aquisição.
+        notice = monitor.daily(1)
+        if not isinstance(notice,Notice):
+            return False  # Histórico em inicialização ou temporariamente indisponível.
+        with self.lock:
+            if self.config is not c:
+                return False
+            return q.put(notice,report_day=today)
+
+    def schedule(self, monitor):
+        while True:
+            self.reschedule.clear()
+            try:
+                self.schedule_once(monitor,brasilia_now())
+            except (OSError,sqlite3.Error) as exc:
+                print('Relatório diário pendente:',type(exc).__name__,flush=True)
+            self.reschedule.wait(5 if self.config.get('daily_enabled') else None)
 
     def test(self):
         c = self.config
@@ -1096,6 +1174,7 @@ def main():
                 server.socket = ctx.wrap_socket(server.socket, server_side=True)
         if bot:
             threading.Thread(target=bot.watch,args=(monitor,),daemon=True).start()
+            threading.Thread(target=bot.schedule,args=(monitor,),daemon=True).start()
         for i in range(2):
             threading.Thread(target=worker,args=(monitor,i),daemon=True).start()
         print('RF' if args.live else 'SIMULAÇÃO', server.server_address, flush=True)

@@ -23,6 +23,11 @@ button.primary{background:#68eac3;color:#0b2530;border-color:transparent}button:
 .switch input{appearance:none;background:#32455b;padding:0;margin:0;border:none;width:40px;height:23px;border-radius:20px;cursor:pointer}
 .switch input:checked{background:var(--accent)}.switch input:before{content:"";display:block;width:17px;height:17px;margin:3px;border-radius:50%;background:white}
 .switch input:checked:before{transform:translateX(17px);background:#102537}
+.schedule{display:grid;align-items:center;grid-template-columns:minmax(0,1fr) 182px;gap:18px;margin-top:18px;padding:16px 18px;border:1px solid #304559;background:#0d1928;border-radius:12px}
+.schedule .switch{margin:0;font-size:15px;flex-wrap:nowrap}.schedule .switch input{flex-shrink:0}
+.schedule .hint{margin:6px 0 0}.schedule input[type=time]{font-variant-numeric:tabular-nums}
+.schedule .clock{border-left:1px solid var(--line);padding-left:18px}
+@media(max-width:600px){.schedule{grid-template-columns:1fr;padding:14px;gap:12px}.schedule .clock{padding:0;border:0}}
 .stats{border-top:1px solid var(--line);padding-top:14px;margin-top:16px;gap:9px 15px}
 .stats b,.ver{font:600 16px ui-monospace,monospace;display:block;color:var(--accent)}.ver{margin:8px 0;font-size:21px}
 .hint{font-size:13px;margin-top:10px}section p{margin:6px 0}.status{padding:11px 14px;margin-top:14px;border-radius:8px;background:#0a1523}
@@ -76,6 +81,13 @@ main nav a{padding:11px 0 12px}
 <label>Chat de alertas · opcional<input id="chat" maxlength="17" placeholder="Em branco para receber no privado"></label>
 </div>
 <p class="hint">Para um grupo, adicione o bot e informe o ID negativo do grupo. O teste envia uma mensagem ao destino salvo.</p>
+<div class="schedule">
+ <div>
+  <label class="switch">Relatório diário · últimas 24 h<input type="checkbox" role="switch" id="dailyEnabled" aria-describedby="dailyHint"></label>
+  <p class="hint" id="dailyHint" aria-live="polite"></p>
+ </div>
+ <label class="clock">Horário de Brasília<input id="dailyTime" type="time" step="60" required value="08:00" disabled></label>
+</div>
 <div class="actions"><span id="botMsg" role="status"></span><button type="button" id="testBot" disabled>Enviar teste</button><button class="primary">Salvar Telegram</button></div>
 </fieldset></form></section>
 </div>
@@ -147,6 +159,17 @@ function radioValues(i){
  return {name:$('name'+i).value.trim(),mhz:+mhz,gain:+$('gain'+i).value,
          ppm:+$('ppm'+i).value,window:+$('window'+i).value,agc:$('agc'+i).checked}
 }
+function dailyControls(){
+ const enabled=$('enabled').checked
+ const daily=$('dailyEnabled'), time=$('dailyTime')
+ daily.disabled=!enabled
+ time.disabled=!enabled||!daily.checked
+ const destination=$('chat').value.trim()?'no grupo de alertas':'no privado do proprietário'
+ txt('dailyHint',!enabled?'Ative o envio de alertas para agendar o relatório.':
+    !daily.checked?'Receba o resumo de falhas e a duração por emissora no mesmo chat dos alertas.':
+    !time.value?'Escolha o horário de envio.':
+    'Envio diário às '+time.value+' '+destination+', mesmo sem falhas. Um relatório por dia.')
+}
 function fillBot(data){
  bot=data
  if(!bot){$('botForm').hidden=true;txt('botState','Indisponível');txt('notify','O cadastro do bot exige o painel HTTPS do BTV.');return}
@@ -154,6 +177,9 @@ function fillBot(data){
  $('enabled').checked=bot.enabled
  $('owner').value=bot.owner
  $('chat').value=bot.chat===bot.owner?'':bot.chat
+ $('dailyEnabled').checked=!!bot.daily_enabled
+ $('dailyTime').value=bot.daily_time||'08:00'
+ dailyControls()
  $('token').value=''
  $('token').placeholder=bot.configured?'Token cadastrado · deixe vazio para manter':'Cole o token do BotFather'
  $('testBot').disabled=!bot.enabled
@@ -179,14 +205,17 @@ async function init(){
    fillRadio();report('rfMsg',res.retuned.length?'Salvo. Ressintonizando canal '+res.retuned.join(' e ')+'.':'Ajustes salvos.')
   }catch(err){report('rfMsg',err.message,true)}finally{$('tuning').disabled=false}
  }
- $('botForm').oninput=()=>{dirtyBot=true;$('testBot').disabled=true;txt('botMsg','Alterações pendentes')}
+ $('botForm').oninput=()=>{dailyControls();dirtyBot=true;$('testBot').disabled=true;txt('botMsg','Alterações pendentes')}
  $('botForm').onsubmit=async e=>{
   e.preventDefault()
   $('botFields').disabled=true
   txt('botMsg','Salvando…')
   try{
-   fillBot(await request('/telegram',{token:$('token').value.trim(),enabled:$('enabled').checked,owner:$('owner').value.trim(),chat:$('chat').value.trim()}))
-   report('botMsg',bot.enabled?'Bot validado e salvo.':'Envio desativado.')
+   fillBot(await request('/telegram',{token:$('token').value.trim(),enabled:$('enabled').checked,
+     owner:$('owner').value.trim(),chat:$('chat').value.trim(),
+     daily_enabled:$('enabled').checked&&$('dailyEnabled').checked,
+     daily_time:$('dailyTime').value||bot.daily_time||'08:00'}))
+   report('botMsg',bot.daily_enabled?'Relatório diário salvo para as '+bot.daily_time+'.':bot.enabled?'Telegram configurado.':'Envio desativado.')
   }catch(err){report('botMsg',err.message,true)}finally{$('botFields').disabled=false}
  }
  $('testBot').onclick=async()=>{

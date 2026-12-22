@@ -149,7 +149,17 @@ class Settings(unittest.TestCase):
         self.assertEqual((self.root/'telegram.json').stat().st_mode & 0o777,0o600)
         api.side_effect=ValueError(secret)
         self.assertNotIn(secret.encode(),get('/telegram',dict(cfg,chat=''),status=400))
-        self.assertEqual(monitor.Bot(self.root).config,cfg)
+        self.assertEqual(monitor.Bot(self.root).config,dict(cfg,daily_enabled=False,daily_time='08:00'))
+        scheduled = dict(cfg,token='',daily_enabled=True,daily_time='17:45')
+        get('/telegram',dict(scheduled,daily_time='18:64'),status=400)
+        # O destino permanece validado. O agendamento funciona mesmo com a API fora.
+        api.reset_mock()
+        result=json.loads(get('/telegram',scheduled))
+        api.assert_not_called()
+        self.assertTrue(result['daily_enabled'])
+        self.assertEqual(result['daily_time'],'17:45')
+        self.assertNotIn('token',result)
+        self.assertTrue(json.loads(get('/settings'))['bot']['daily_enabled'])
         get('/telegram',dict(cfg,enabled=False,token=''))
         get('/telegram/test',{},status=400)
 

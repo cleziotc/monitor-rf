@@ -99,9 +99,25 @@ async function adminTest(path){
   assert.equal(calls[0][1][0].mhz,88.75)
   assert.equal(calls[0][1][0].agc,true)
   assert.equal(calls[0][1][1].agc,false)
+  assert.equal(ui.dailyTime.disabled,true)
+  assert.equal(ui.dailyTime.value,'08:00')
+  ui.dailyEnabled.checked=true
+  ui.botForm.oninput()
+  assert.equal(ui.dailyTime.disabled,false)
+  ui.dailyTime.value='17:45'
+  ui.botForm.oninput()
+  assert.match(ui.dailyHint.textContent,/17:45.*privado/)
+  ui.chat.value='-100123'
+  ui.botForm.oninput()
+  assert.match(ui.dailyHint.textContent,/grupo/)
+  replies['/telegram']={...bot,daily_enabled:true,daily_time:'17:45',chat:'-100123'}
   ui.token.value='sample'
   await ui.botForm.onsubmit({preventDefault(){}})
   assert.equal(calls[1][0],'/telegram');assert.equal(ui.token.value,'')
+  assert.equal(calls[1][1].daily_enabled,true)
+  assert.equal(calls[1][1].daily_time,'17:45')
+  assert.equal(ui.dailyEnabled.checked,true)
+  assert.equal(ui.dailyTime.value,'17:45')
   await ui.testBot.onclick();assert.equal(calls[2][0],'/telegram/test')
  }else{
   assert.equal(ui.notes.textContent,u.notes);assert.equal(ui.history.children.length,1)
@@ -120,3 +136,51 @@ async function adminTest(path){
 adminTest('/configuracoes').then(()=>adminTest('/atualizacoes'))
 require('./test_display.cjs')
 require('./test_archive.cjs')
+
+// Navegador real com API local simulada. Valida o campo de horário nativo,
+// o envio da configuração e a restauração do estado sem preencher o token.
+function scheduleChrome(){
+ const {spawnSync,execFileSync}=require('node:child_process')
+ const os=require('node:os'),path=require('node:path')
+ const chrome=['google-chrome','chromium'].find(bin=>spawnSync(bin,['--version']).status===0)
+ if(!chrome||process.getuid?.()===0)return
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'fm-schedule-'))
+ try{
+  const file=path.join(dir,'settings.html')
+  const mock=`<script>
+   const initialRows=${fs.readFileSync('presets.json','utf8')}
+   const savedBot={enabled:true,configured:true,owner:'123',chat:'123'}
+   let submission
+   window.fetch=async(url,opts)=>({ok:true,json:async()=>{
+    if(url==='/state')return {box:{ready:true,version:'0.4.3'},indicator:{label:'Ethernet OK - RF OK',level:'ok'},rows:initialRows,channels:[{},{}]}
+    if(url==='/settings')return {rows:initialRows,bot:savedBot,gains:[14.4],windows:[1]}
+    submission=JSON.parse(opts.body)
+    return {...savedBot,daily_enabled:submission.daily_enabled,daily_time:submission.daily_time}
+   }})
+   setTimeout(()=>{
+    const el=id=>document.getElementById(id)
+    if(!el('dailyTime').disabled||el('dailyEnabled').disabled)return
+    el('dailyEnabled').click()
+    if(el('dailyTime').disabled)return
+    el('dailyTime').value='17:45'
+    el('dailyTime').dispatchEvent(new Event('input',{bubbles:true}))
+    el('botForm').requestSubmit()
+    setTimeout(()=>{
+     const ok=submission?.daily_enabled&&submission.daily_time==='17:45'&&submission.token===''
+      &&el('dailyEnabled').checked&&el('dailyTime').value==='17:45'&&el('botMsg').textContent.includes('17:45')
+      &&el('dailyTime').getBoundingClientRect().right<=innerWidth
+     document.body.dataset.scheduled=String(ok)
+    },100)
+   },150)
+  </script>`
+  const page=fs.readFileSync('admin.html','utf8').replaceAll('location.pathname',"'/configuracoes'")
+  fs.writeFileSync(file,page.replace('<script>',()=>mock+'<script>'))
+  for(const size of ['390,850','1366,900']){
+   const out=execFileSync(chrome,['--headless','--disable-gpu','--no-first-run','--user-data-dir='+dir+'/profile',
+    '--window-size='+size,'--virtual-time-budget=700','--dump-dom','file://'+file],{encoding:'utf8',timeout:30000,stdio:['ignore','pipe','pipe']})
+   assert(out.includes('data-scheduled="true"'),size+' '+out.match(/id="botMsg"[^>]*>[^<]*/)?.[0]+' '+out.match(/id="fatal"[^>]*>[^<]*/)?.[0])
+   console.log('Chrome OK · agendamento · '+size)
+  }
+ }finally{fs.rmSync(dir,{recursive:true,force:true})}
+}
+scheduleChrome()
