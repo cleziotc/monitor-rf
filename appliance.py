@@ -259,6 +259,15 @@ CLASSES = ('alert', 'fault', 'recovery')
 PERIODS = (1, 6, 24, 168, 720, 2160)
 
 
+def escalation(metric, before, after):
+    return metric=='audio' and 'Áudio baixo' in before and 'silêncio em L+R' in after
+
+
+class HistoryCut(threading.Event):
+    """Último evento gravado antes da consulta às ocorrências ativas."""
+    last_id = None
+
+
 class History:
     def __init__(self, path, thermal=None):
         self.path = path
@@ -295,6 +304,28 @@ class History:
                 stat[2] += value
                 stat[3] += 1
 
+    @staticmethod
+    def upgrade_events(db):
+        # Os registros da 0.4.0/1 não continham duração. Procure o disparo na
+        # base integral, antes de aplicar filtros, paginação ou recorte de 24 h.
+        if 'duration' not in {row[1] for row in db.execute('PRAGMA table_info(events)')}:
+            db.execute('ALTER TABLE events ADD COLUMN duration INTEGER')
+        if not db.execute("SELECT 1 FROM events WHERE kind='recovery' AND duration IS NULL LIMIT 1").fetchone():
+            return
+        started = {}
+        for ident, ts, station, metric, kind, detail, seconds in db.execute(
+                'SELECT id,ts,station,metric,kind,detail,duration FROM events ORDER BY id'):
+            key = station, metric
+            if kind == 'recovery':
+                start,_ = started.pop(key, (None,None))
+                if seconds is None:
+                    # -1 sinaliza um par incompleto, inclusive após a retenção.
+                    elapsed = ts-start if start is not None and ts >= start else -1
+                    db.execute('UPDATE events SET duration=? WHERE id=?', (elapsed,ident))
+            else:
+                prior, label = started.get(key, (ts,''))
+                started[key] = (prior if escalation(metric,label,detail) else ts, detail)
+
     def flush(self, now):
         columns, merge = [], []
         for k in METRICS:
@@ -323,6 +354,7 @@ class History:
                         PRIMARY KEY(station,minute)) WITHOUT ROWID;
                     CREATE INDEX IF NOT EXISTS by_minute ON readings(minute);
                 ''')
+                self.upgrade_events(db)
             ids = {}
             def station(slot, name, mhz):
                 key = (slot, name, mhz)
@@ -334,15 +366,17 @@ class History:
                    ') ON CONFLICT(station,minute) DO UPDATE SET '+','.join(merge))
             for (minute,slot,name,mhz),stats in self.pending.items():
                 db.execute(sql,(minute,station(slot,name,mhz),*(v for stat in stats for v in stat)))
-            for ts,slot,name,mhz,metric,kind,detail in self.events:
-                db.execute('INSERT INTO events(ts,station,metric,kind,detail) VALUES(?,?,?,?,?)',
-                           (ts,station(slot,name,mhz),metric,kind,detail))
+            for ts,slot,name,mhz,metric,kind,detail,*extra in self.events:
+                db.execute('INSERT INTO events(ts,station,metric,kind,detail,duration) VALUES(?,?,?,?,?,?)',
+                           (ts,station(slot,name,mhz),metric,kind,detail,extra[0] if extra else None))
             if prune:
                 db.execute('DELETE FROM readings WHERE minute<=?',(now//60-DAYS*1440,))
                 db.execute('DELETE FROM events WHERE ts<=?',(now-DAYS*86400,))
                 db.execute('''DELETE FROM stations WHERE NOT EXISTS
                     (SELECT 1 FROM readings WHERE station=stations.id) AND NOT EXISTS
                     (SELECT 1 FROM events WHERE station=stations.id)''')
+            last_id = db.execute('SELECT coalesce(max(id),0) FROM events').fetchone()[0]
+        self.last_id = last_id
         self.first_data = self.first_data or bool(self.pending)
         self.pending.clear()
         self.events.clear()
@@ -354,6 +388,12 @@ class History:
         while True:
             try:
                 item = self.queue.get(timeout=1)
+                if isinstance(item, HistoryCut):
+                    # Todos os eventos anteriores já passaram pela gravação.
+                    if self.initialized and not self.error:
+                        item.last_id = self.last_id
+                    item.set()
+                    continue
                 self.collect(item)
             except queue.Empty:
                 pass
@@ -374,6 +414,26 @@ class History:
                     self.events.clear()
                     self.pending.clear()
                 time.sleep(3)
+
+    def day(self, now, last_id, ongoing):
+        """Lê até o marcador, sem repetir uma falha que fechou durante a consulta."""
+        closed, pending = [], {}
+        partial = False
+        with contextlib.closing(sqlite3.connect(self.path, timeout=2)) as db:
+            for slot,name,mhz,metric,ts,seconds,kind,detail in db.execute("""
+                    SELECT slot,name,mhz,metric,ts,duration,kind,detail
+                    FROM events JOIN stations ON events.station=stations.id
+                    WHERE ts>? AND ts<=? AND events.id<=? ORDER BY ts,events.id""",
+                    (now-86400,now,last_id)):
+                identity = (slot,name,mhz,metric)
+                if kind=='recovery':
+                    closed.append((*identity,ts,seconds))
+                    pending.pop(identity,None)
+                else:
+                    if identity in pending and not escalation(metric,pending[identity],detail):
+                        partial = True
+                    pending[identity] = detail
+        return closed, partial or bool(pending.keys()-{r[:4] for r in ongoing})
 
     def read(self, route, params, now):
         hours = int(params.get('hours','24'))
@@ -405,7 +465,7 @@ class History:
                 order = 'ASC' if params.get('order')=='asc' else 'DESC'
                 sql = ' FROM events WHERE '+' AND '.join(where)
                 data['count'] = db.execute('SELECT count(*)'+sql,args).fetchone()[0]
-                data['rows'] = db.execute('SELECT ts,station,metric,kind,detail'+sql+
+                data['rows'] = db.execute('SELECT ts,station,metric,kind,detail,duration'+sql+
                     f' ORDER BY ts {order},id {order} LIMIT 50 OFFSET ?',args+[page*50]).fetchall()
                 return data
 

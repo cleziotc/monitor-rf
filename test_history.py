@@ -104,7 +104,7 @@ class HistoryTest(unittest.TestCase):
         for n in range(57):
             self.h.collect((self.now,1,'Test',88.3,'',('rf','alert',str(n))))
         self.save()
-        self.assertEqual(self.query('logs')['rows'][0][-1],'56')
+        self.assertEqual(self.query('logs')['rows'][0][4],'56')
         self.assertEqual(len(self.query('logs',page=1)['rows']),7)
         for bad in [dict(page=-1),dict(kind="x"),dict(metric="x"),dict(hours=2161),dict(station=-1)]:
             with self.assertRaises(ValueError):

@@ -22,3 +22,13 @@ Os gráficos preservam os extremos de cada intervalo. Toque ou mova o ponteiro p
 - `thermal.sqlite` mantém os dados anteriores disponíveis e passa a reter até 90 dias. Uma volta à versão anterior pode apagar temperaturas com mais de 24 horas. O arquivo de níveis e eventos permanece no cartão.
 - A limpeza segue o relógio do BTV, em ciclos de minuto. Verifique a sincronização de horário. A retenção é móvel, sem recuperação retroativa de eventos da versão anterior. A ocupação varia com as ocorrências. O SQLite reutiliza páginas liberadas.
 - As consultas exigem a autenticação da rede no equipamento instalado. A interface local do HDMI não oferece os endpoints de histórico.
+
+## Duração e relatório de 24 horas
+
+A partir da v0.4.2, o monitor registra a duração em segundos inteiros do disparo confirmado à normalização confirmada. A contagem usa o mesmo relógio monotônico do HDMI. Um alarme das 15:12:22 às 15:12:37 dura 00:00:15. O atraso configurado antes do disparo fica fora do tempo registrado. Se áudio baixo evoluir para possível silêncio, o início é mantido.
+
+A migração preserva os registros antigos. Para cada normalização sem duração, procura o disparo anterior da mesma emissora e parâmetro e estima a duração pela diferença de horários. Para registros sem início identificável aparece “Duração indisponível”. Filtros e paginação não alteram o cálculo. Se a aplicação reiniciar ou houver nova sintonia durante uma ocorrência, a contagem em memória é interrompida. Sem retorno confirmado nem contagem ativa, o bot sinaliza dados incompletos e evita estimar uma duração.
+
+O proprietário pode enviar `/falhas` no privado. A janela é móvel, de 24 horas até o momento da consulta. O relatório inclui as ocorrências encerradas e as ativas. Os horários de início e as durações exibidos são limitados à janela. Cada página traz até cinco ocorrências. Use `/falhas 2`, `/falhas 3` e assim por diante. A consulta é refeita a cada comando.
+
+O gráfico mostra quantidade e duração por parâmetro para cada canal atual. Cada emissora soma os intervalos com pelo menos um alerta, sem sobreposições. O total geral aplica a mesma regra entre as emissoras, incluindo eventuais sintonias anteriores. Se áudio falha por 15 s e o piloto falha por 10 s dentro desses 15 s, o gráfico mostra os dois tempos, e o total registra 15 s. O tempo com alerta inclui falhas locais de recepção e não comprova que o transmissor ficou desligado. Períodos sem monitoramento não permitem afirmar que a recepção esteve normal.

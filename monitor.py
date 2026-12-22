@@ -7,6 +7,9 @@ import contextlib
 import tempfile
 import datetime as dt
 import hmac
+import html
+import queue
+import secrets
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import ipaddress
 import json
@@ -111,6 +114,34 @@ GREEN_SECONDS = 120
 WHITE_SECONDS = 900
 
 
+NAMES = dict(audio='Áudio',rf='RF',pilot='Piloto',rds='RDS estimado',sdr='Receptor')
+
+
+def number(value):
+    return f'{value:.1f}'.replace('.',',')
+
+
+def station_title(p):
+    freq = str(p['mhz']).replace('.',',')
+    return f"{p['name']} · {freq} MHz"
+
+
+def elapsed(row, now):
+    return max(0,int((row['end'] if row['end'] is not None else now)-row['start']))
+
+
+def duration(seconds):
+    return f'{seconds//3600:02d}:{seconds//60%60:02d}:{seconds%60:02d}'
+
+
+class Notice(str):
+    """Texto utilizável mesmo sem mídia. O desenho é feito na thread de envio."""
+    def __new__(cls, body, graphic=None):
+        item = super().__new__(cls,body)
+        item.graphic = graphic
+        return item
+
+
 class Incidents:
     """Uma ocorrência por parâmetro. A tela pode reiniciar sem perder a contagem."""
     def __init__(self):
@@ -119,7 +150,8 @@ class Incidents:
     def begin(self, key, label):
         row = self.rows.get(key)
         if row is None or row['end'] is not None:
-            row = dict(key=key, start=time.monotonic(), since=stamp()[-8:], end=None, until=None)
+            at = stamp()
+            row = dict(key=key, start=time.monotonic(), at=at, since=at[-8:], end=None, until=None)
             self.rows[key] = row
         # Uma mudança de gravidade mantém o início da mesma falha.
         row['label'] = label
@@ -141,7 +173,7 @@ class Incidents:
                 state = 'recent' if age < GREEN_SECONDS else 'resolved'
                 priority, stop = -end, end
             data = dict(key=key, label=row['label'], since=row['since'], until=row['until'],
-                        seconds=max(0, int(stop - row['start'])), state=state)
+                        seconds=elapsed(row, stop), state=state)
             items.append(((end is not None, priority), data))
         return [item for _, item in sorted(items, key=lambda pair: pair[0])]
 
@@ -157,6 +189,7 @@ class Channel:
         self.at = None
         self.error = None
         self.incidents = Incidents()
+        self.trace = deque(maxlen=260)
         self.active = {}
         self.reset()
 
@@ -167,11 +200,36 @@ class Channel:
         self.silent = 0
 
     def event(self, key, kind, text):
+        row = self.incidents.rows[key]
+        now, at = time.monotonic(), stamp()
+        recovered = kind == 'recovery'
+        seconds = elapsed(row,now) if recovered else None
         if self.history:
-            self.history.append(self.slot, self.p, event=(key, kind, text))
-        self.notify(f"{stamp()} · {self.p['name']} {self.p['mhz']} MHz\n{text}")
+            self.history.append(self.slot, self.p, event=(key,kind,text,seconds))
+        title = station_title(self.p)
+        state = '✅ NORMALIZADO' if recovered else '🔴 ALERTA'
+        lines = [f'{state}  ·  FM Sentinela', f'📻 {title}', '',
+                 row['label'] if recovered else text.split(' · ',1)[-1].split('\n')[0]]
+        limit = self.p['limits'].get(key)
+        value = self.m[key] if key!='sdr' else None
+        if value is not None:
+            lines.append(f'📊 {number(value)} {unit(key)}   ·   Limite {limit} {unit(key)}')
+        elif recovered:
+            lines.append('Receptor · leituras retomadas')
+        lines.append('🕒 Início  '+row['at'])
+        if recovered:
+            lines.extend(['🏁 Retorno  '+at, '⏱ Duração  '+duration(seconds)])
+        elif row['at']!=at:
+            lines.append('Atualização  '+at)
+        # Só níveis numéricos entram na fila, sem áudio ou amostras I/Q.
+        trace = [[round(now-ts,2), levels.get(key)] for ts,levels in self.trace if 0<=now-ts<=60]
+        graphic = dict(type='event', title=title, key=key, at=at, recovered=recovered,
+                       label=row['label'], value=value, limit=limit, trace=trace,
+                       duration=duration(seconds) if recovered else None)
+        self.notify(Notice('\n'.join(lines),graphic))
 
     def fault(self, text):
+        self.trace.append((time.monotonic(),{'sdr':0}))
         self.reset()
         self.m = None
         self.at = stamp()
@@ -187,10 +245,7 @@ class Channel:
                                                               for k in appliance.METRICS])
             self.fault('Possível saturação do conversor')
             return
-        if self.error:
-            self.incidents.finish('sdr')
-            self.event('sdr', 'recovery', 'Receptor · leituras retomadas')
-        self.error = None
+        levels = {'sdr':1, 'rf':m['rf']}
         if 'rds_power' in m:
             m = m.copy()
             power = m.pop('rds_power')
@@ -202,6 +257,13 @@ class Channel:
                 count = int(self.p['window']/radio.STEP)
                 values = list(self.rds)[-count:]
                 m['rds'] = radio.db(sum(values)/len(values))
+        if m['rf'] >= self.p['limits']['rf'] and 'rf' not in self.active:
+            levels.update({k:m[k] for k in ('audio','pilot','rds')})
+        self.trace.append((time.monotonic(),levels))
+        if self.error:
+            self.incidents.finish('sdr')
+            self.event('sdr', 'recovery', 'Receptor · leituras retomadas')
+        self.error = None
         self.m = m
         self.at = stamp()
         if self.history:
@@ -272,6 +334,7 @@ class Monitor:
                     c.at = c.m = c.error = None
                     c.active.clear()
                     c.incidents.rows.clear()
+                    c.trace.clear()
                     c.reset()
                 elif p['window'] != c.p['window']:
                     c.rds.clear()
@@ -282,8 +345,8 @@ class Monitor:
 
     def note(self, body):
         if not self.live:
-            body = 'SIMULAÇÃO · ' + body
-        self.log = [body] + self.log[:49]
+            body = Notice('SIMULAÇÃO · ' + body, getattr(body,'graphic',None))
+        self.log = [str(body)] + self.log[:49]
         try:
             self.emit(body)
         except (OSError, sqlite3.Error) as exc:
@@ -323,24 +386,131 @@ class Monitor:
             self.rows = candidate
 
     def command(self, text):
-        if text not in ('/status','/ultimo'):
-            return '/status · leituras simultâneas\n/ultimo · últimas leituras'
+        command, *args = text.split() or ['/start']
+        if command in ('/falhas','/falhas24h','/24h'):
+            page = int(args[0]) if args and re.fullmatch(r'[1-9][0-9]{0,5}',args[0]) else 1
+            return self.daily(page)
+        if command not in ('/status','/ultimo'):
+            return ('📡 FM Sentinela  ·  Consultas\n\n'
+                    '📊 /status   Leituras dos dois canais\n'
+                    '🕘 /ultimo   Últimas medições\n'
+                    '📋 /falhas   Ocorrências e duração nas últimas 24 h')
         with self.lock:
-            lines = ['FM Sentinela' if self.live else 'FM Sentinela · SIMULAÇÃO']
+            lines = ['📡 FM Sentinela  ·  '+('Monitor ao vivo' if self.live else 'SIMULAÇÃO')]
+            panels = []
             for c in self.channels:
-                lines.append(f"\n{c.p['name']} · {c.p['mhz']} MHz · {c.at or 'iniciando'}")
+                title = station_title(c.p)
+                alarm = c.error or c.active
+                icon = '🔴' if alarm else '🟢' if c.m else '⚪'
+                lines.append(f"\n{icon} {title}  ·  {c.at or 'iniciando'}")
+                levels = []
+                panels.append(dict(title=title, levels=levels, error=c.error, alarm=bool(alarm)))
                 if c.m is None:
                     lines.append(c.error or 'Aguardando aquisição')
                     continue
-                for k, label in zip(LABELS, ('Áudio', 'RF', 'Piloto', 'RDS estimado')):
+                for k in LABELS:
+                    label = NAMES[k]
                     if k != 'rf' and (c.below['rf'] or 'rf' in c.active):
                         lines.append(label+' · leitura suspensa')
                         continue
                     state = c.active.get(k, '')
                     if not state and c.below[k]:
                         state = f"{c.below[k]:g}/{c.p['delays'][k]} s"
-                    lines.append(f'{label} {c.m[k]:.1f} {unit(k)} {state}'.rstrip())
-            return '\n'.join(lines)
+                    levels.append([k,c.m[k],c.p['limits'][k],bool(state)])
+                    lines.append(f'{label}  {number(c.m[k])} {unit(k)} {state}'.rstrip())
+            return Notice('\n'.join(lines),dict(type='status', panels=panels, at=stamp()))
+
+    def daily(self, page):
+        if not self.history:
+            return '📋 FM Sentinela  ·  Histórico indisponível'
+        # Copia o estado rapidamente. A consulta SQLite e o desenho ficam fora da aquisição.
+        with self.lock:
+            now, tick = int(time.time()), time.monotonic()
+            stations, ongoing = [], []
+            for c in self.channels:
+                identity = (c.slot, c.p['name'], c.p['mhz'])
+                stations.append(identity)
+                for key, row in c.incidents.rows.items():
+                    if row['end'] is None:
+                        ongoing.append((*identity, key, now, elapsed(row,tick)))
+            barrier = appliance.HistoryCut()
+            try:
+                self.history.queue.put_nowait(barrier)
+            except queue.Full:
+                return '⚠️ Histórico ocupado. Tente /falhas novamente em instantes.'
+        if not barrier.wait(3) or barrier.last_id is None:
+            return '⚠️ Não foi possível confirmar a gravação. Tente /falhas novamente.'
+        try:
+            closed, partial = self.history.day(now,barrier.last_id,ongoing)
+        except sqlite3.Error:
+            return '⚠️ Histórico indisponível. Confira o armazenamento do sistema.'
+        return daily_notice(now, stations, closed, ongoing, page, partial or self.history.dropped)
+
+
+def union_seconds(ranges):
+    total, cursor = 0, float('-inf')
+    for start,end in sorted(ranges):
+        total += max(0,end-max(start,cursor))
+        cursor = max(cursor,end)
+    return total
+
+
+def occurrence_count(count):
+    return '1 ocorrência' if count==1 else f'{count} ocorrências'
+
+
+def daily_notice(now, stations, closed, ongoing, page=1, dropped=0):
+    start = now-86400
+    grouped = {s:[] for s in stations}
+    items, unknown = [], 0
+    for active, source in ((False,closed),(True,ongoing)):
+        for slot,name,mhz,key,end,seconds in source:
+            if seconds is None or seconds < 0:
+                unknown += 1
+                continue
+            identity = slot,name,mhz
+            begin = max(start,end-seconds)
+            grouped.setdefault(identity,[]).append((begin,end,key))
+            items.append((end,begin,identity,key,active))
+    items.sort(reverse=True)
+    def date(ts):
+        return dt.datetime.fromtimestamp(ts).astimezone().strftime('%d/%m %H:%M')
+    period = date(start)+' → '+date(now)
+    total = union_seconds((b,e) for e,b,*_ in items)
+    lines = ['📋 FM Sentinela  ·  Últimas 24 h',period,
+             f'⏱ Tempo com alerta  {duration(total)}',
+             f'{occurrence_count(len(items))}  ·  {len(ongoing)} em andamento']
+    if unknown or dropped:
+        lines.append('⚠️ Histórico parcial. Há registros incompletos.')
+    panels = []
+    for identity, events in grouped.items():
+        slot,name,mhz = identity
+        title = station_title(dict(name=name,mhz=mhz))
+        seconds = union_seconds((b,e) for b,e,_ in events)
+        if identity in stations:
+            lines.append(f'\n📻 {title}\n{occurrence_count(len(events))}  ·  {duration(seconds)}')
+            stats = []
+            for key in HDMI_PRIORITY:
+                spans = [(b,e) for b,e,k in events if k==key]
+                stats.append([key,len(spans),union_seconds(spans)])
+            panels.append(dict(title=title, stats=stats, total=duration(seconds)))
+    if len(grouped)>len(stations):
+        lines.append('O total inclui emissoras anteriores.')
+    if items:
+        pages = (len(items)+4)//5
+        page = min(page,pages)
+        lines.append(f'\nOcorrências  ·  {page}/{pages}')
+        for end,begin,(_,name,_),k,active in items[(page-1)*5:page*5]:
+            icon = '🔴' if active else '✅'
+            label = name if len(name)<=20 else name[:19]+'…'
+            when = dt.datetime.fromtimestamp(begin).strftime('%d/%m %H:%M:%S')
+            lines.append(f'{icon} {when}  {label} · {NAMES[k]}  {duration(end-begin)}')
+        if page<pages:
+            lines.append(f'Mais ocorrências → /falhas {page+1}')
+    else:
+        lines.append('\nNenhuma falha com duração conhecida.' if unknown or dropped else '\n✅ Nenhuma falha registrada.')
+    lines.append('\nTempos recortados em 24 h, sem somar sobreposições.')
+    return Notice('\n'.join(lines),dict(type='daily', panels=panels, at=period,total=duration(total)))
 
 
 def worker(monitor, i):
@@ -375,16 +545,20 @@ class Queue:
         self.path = str(path)
         with sqlite3.connect(self.path) as db:
             db.execute('CREATE TABLE IF NOT EXISTS outbox(id INTEGER PRIMARY KEY AUTOINCREMENT, body TEXT)')
+            if 'graphic' not in {r[1] for r in db.execute('PRAGMA table_info(outbox)')}:
+                db.execute('ALTER TABLE outbox ADD COLUMN graphic TEXT')
 
     def put(self, body):
         with sqlite3.connect(self.path) as db:
-            db.execute('INSERT INTO outbox(body) VALUES (?)', (body,))
+            graphic = getattr(body,'graphic',None)
+            db.execute('INSERT INTO outbox(body,graphic) VALUES (?,?)',
+                       (str(body),json.dumps(graphic,separators=(',',':')) if graphic else None))
             db.execute('DELETE FROM outbox WHERE id <= (SELECT max(id)-500 FROM outbox)')
 
     def flush(self, send):
         with sqlite3.connect(self.path) as db:
-            for idx, body in db.execute('SELECT id,body FROM outbox ORDER BY id LIMIT 5').fetchall():
-                send(body)
+            for idx, body, graphic in db.execute('SELECT id,body,graphic FROM outbox ORDER BY id LIMIT 5').fetchall():
+                send(Notice(body,json.loads(graphic)) if graphic else body)
                 db.execute('DELETE FROM outbox WHERE id=?', (idx,))
                 db.commit()
 
@@ -400,6 +574,234 @@ def tg_api(token, method, **data):
     except Exception:
         pass
     raise ValueError('Telegram indisponível. Confira a conexão, o token, o chat e as permissões.') from None
+
+
+# O sistema HDMI já fornece Cairo. Carregamento tardio mantém o monitor e os
+# avisos em texto operantes em instalações sem a biblioteca gráfica.
+class Canvas:
+    def __init__(self, height):
+        from ctypes import CDLL, c_void_p as P, c_int as I, c_double as D, c_char_p as S
+        lib = CDLL('libcairo.so.2')
+        def bind(name,result,*args):
+            fn = getattr(lib,'cairo_'+name)
+            fn.argtypes, fn.restype = args,result
+            setattr(self,name,fn)
+        bind('image_surface_create',P,I,I,I)
+        bind('create',P,P)
+        bind('destroy',None,P)
+        bind('surface_destroy',None,P)
+        bind('surface_write_to_png',I,P,S)
+        bind('set_source_rgb',None,P,D,D,D)
+        bind('rectangle',None,P,D,D,D,D)
+        bind('fill',None,P)
+        bind('move_to',None,P,D,D)
+        bind('line_to',None,P,D,D)
+        bind('set_line_width',None,P,D)
+        bind('stroke',None,P)
+        bind('select_font_face',None,P,S,I,I)
+        bind('set_font_size',None,P,D)
+        bind('text_extents',None,P,S,P)
+        bind('show_text',None,P,S)
+        self.extents = (D*6)()
+        self.surface = self.image_surface_create(0,1000,height)
+        self.ctx = self.create(self.surface)
+
+    def close(self):
+        self.destroy(self.ctx)
+        self.surface_destroy(self.surface)
+
+    def png(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/'graph.png'
+            if self.surface_write_to_png(self.surface,os.fsencode(path)):
+                raise OSError('Falha de desenho')
+            return path.read_bytes()
+
+    def color(self, value):
+        self.set_source_rgb(self.ctx,*[int(value[i:i+2],16)/255 for i in (0,2,4)])
+
+    def rect(self,x,y,w,h,color):
+        self.color(color)
+        self.rectangle(self.ctx,x,y,w,h)
+        self.fill(self.ctx)
+
+    def line(self,x,y,u,v,color,width=3):
+        self.color(color)
+        self.move_to(self.ctx,x,y)
+        self.line_to(self.ctx,u,v)
+        self.set_line_width(self.ctx,width)
+        self.stroke(self.ctx)
+
+    def text(self,x,y,text,size,color='f3f7ff',bold=True,right=False,limit=916):
+        self.color(color)
+        self.select_font_face(self.ctx,b'DejaVu Sans',0,int(bold))
+        self.set_font_size(self.ctx,size)
+        label = str(text)
+        def width():
+            self.text_extents(self.ctx,label.encode(),self.extents)
+            return self.extents[4]
+        while width()>limit and len(label)>1:
+            label = label[:-2]+'…'
+        self.move_to(self.ctx,x-width() if right else x,y)
+        self.show_text(self.ctx,label.encode())
+
+
+MINT, BLUE, RED, GOLD = '63efc0','8dcaff','ff7285','ffce76'
+MUTED, EDGE, BG, CARD = 'acc1d8','2b415b','091322','122338'
+
+
+def render(g):
+    event = g['type']=='event'
+    height = 610 if event else 930
+    c = Canvas(height)
+    try:
+        accent = RED if event and not g['recovered'] else MINT
+        c.rect(0,0,1000,height,BG)
+        c.rect(0,0,1000,7,accent)
+        for i,h in enumerate((15,32,49,25,12)):
+            c.rect(40+i*10,54-h/2,6,h,MINT)
+        c.text(106,65,'FM Sentinela',32)
+        c.text(960,64,g['at'],25,MUTED,False,True)
+        c.rect(40,96,920,2,EDGE)
+        if event:
+            draw_event(c,g,accent)
+        else:
+            daily = g['type']=='daily'
+            c.text(40,157,'Falhas em 24 horas' if daily else 'Monitor de transmissão',39)
+            if daily:
+                c.text(960,155,'Tempo com alerta   '+g['total'],27,GOLD,True,True)
+            for i,panel in enumerate(g['panels']):
+                draw_panel(c,panel,190+350*i,BLUE if i else MINT,daily)
+            footer = ('Barras por duração relativa ao maior tempo de cada canal.' if daily else
+                      'O traço vertical marca o limite de alerta de cada parâmetro.')
+            c.text(40,908,footer,23,MUTED,False)
+        return c.png()
+    finally:
+        c.close()
+
+
+def draw_panel(c,p,y,accent,daily):
+    c.rect(40,y,920,328,CARD)
+    c.rect(40,y,920,5,accent)
+    c.text(65,y+53,p['title'],32,limit=624)
+    badge = p['total'] if daily else ('ALERTA' if p['alarm'] else 'NORMAL' if p['levels'] else 'AGUARDANDO')
+    c.text(932,y+53,badge,26,RED if not daily and p['alarm'] else accent,True,True)
+    c.rect(65,y+74,868,2,EDGE)
+    if daily:
+        maximum = max(1,max(t for k,n,t in p['stats']))
+        for j,(key,count,seconds) in enumerate(p['stats']):
+            base = y+115+46*j
+            c.text(65,base,NAMES[key],25)
+            c.text(350,base,count,25,MUTED,True,True)
+            c.rect(380,base-16,365,12,EDGE)
+            c.rect(380,base-16,365*seconds/maximum,12,accent)
+            c.text(933,base,duration(seconds),26,right=True)
+        return
+    if not p['levels']:
+        c.text(65,y+183,p['error'] or 'Aguardando leitura',28,MUTED,limit=865)
+        return
+    for j,key in enumerate(LABELS):
+        base = y+122+57*j
+        c.text(65,base,NAMES[key],25)
+        item = next((r for r in p['levels'] if r[0]==key),None)
+        if not item:
+            c.text(933,base,'Suspenso',25,MUTED,False,True)
+            continue
+        _,value,limit,warning = item
+        lo,hi = MINIMUM[key],MAXIMUM[key]
+        def scaled(v):
+            return max(0,min(1,(v-lo)/(hi-lo)))
+        color = RED if warning else accent
+        for n in range(40):
+            c.rect(300+n*10,base-18,8,17,color if n<40*scaled(value) else EDGE)
+        c.rect(300+398*scaled(limit),base-25,3,31,'ffffff')
+        c.text(933,base,number(value)+' '+unit(key),26,color,True,True)
+
+
+def draw_event(c,g,accent):
+    c.text(40,156,g['title'],36,limit=598)
+    c.text(960,154,'NORMALIZADO' if g['recovered'] else 'EM ALERTA',30,accent,True,True)
+    c.text(40,210,g['label'],30,MUTED,limit=615)
+    if g['duration']:
+        c.text(960,210,'Duração   '+g['duration'],28,right=True)
+    c.rect(40,245,920,328,CARD)
+    key, samples = g['key'],g['trace']
+    binary = key=='sdr'
+    if binary:
+        lo,hi = 0,1
+        c.text(65,295,'Leitura do receptor',30,accent)
+        c.text(930,294,'Últimos 60 s',24,MUTED,False,True)
+    else:
+        units = unit(key)
+        limit = g['limit']
+        vals = [v for _,v in samples if v is not None]+[limit,g['value']]
+        lo,hi = int(min(vals))-3,int(max(vals))+3
+        c.text(65,295,NAMES[key]+'   '+number(g['value'])+' '+units,29,accent)
+        c.text(934,294,'Limite   '+str(limit)+' '+units,25,GOLD,True,True)
+    def ordinate(value):
+        return 492-144*(value-lo)/(hi-lo)
+    for i in range(3):
+        if binary and i==1:
+            continue
+        y = 348+i*72
+        label = ('OK' if not i else 'Falha') if binary else number(hi-i*(hi-lo)/2)
+        c.text(143,y+7,label,21,MUTED,False,True)
+        c.rect(165,y,764,2,EDGE)
+    if not binary:
+        for x in range(165,927,20):
+            c.rect(x,ordinate(limit),12,3,GOLD)
+    prev = None
+    for age,value in samples:
+        if value is None:
+            prev = None
+            continue
+        x,y = 929-age*764/60,ordinate(value)
+        if prev and x-prev[0] <= (42 if binary else 11):
+            if binary:
+                c.line(*prev,x,prev[1],accent,4)
+                c.line(x,prev[1],x,y,accent,4)
+            else:
+                c.line(*prev,x,y,accent,4)
+        else:
+            c.rect(x-3,y-3,6,6,accent)
+        prev = x,y
+    if prev:
+        c.rect(prev[0]-6,prev[1]-6,12,12,accent)
+    for j,label in enumerate(('−60 s','−45 s','−30 s','−15 s','Evento')):
+        c.text(165+191*j-(34 if 0<j<4 else 0),545,label,21,MUTED,False,j==4)
+
+
+def telegram_photo(token, image, fields):
+    boundary = secrets.token_hex(20)
+    parts = []
+    for key, value in fields.items():
+        val = json.dumps(value) if isinstance(value,dict) else str(value)
+        parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{val}\r\n'.encode())
+    parts.extend([f'--{boundary}\r\nContent-Disposition: form-data; name="photo"; filename="sentinela.png"\r\nContent-Type: image/png\r\n\r\n'.encode(),
+                  image,f'\r\n--{boundary}--\r\n'.encode()])
+    req = urllib.request.Request('https://api.telegram.org/bot'+token+'/sendPhoto',
+            b''.join(parts), {'Content-Type':'multipart/form-data; boundary='+boundary})
+    with urllib.request.urlopen(req, timeout=12) as response:
+        if not json.load(response).get('ok'):
+            raise ValueError('Imagem recusada')
+
+
+def deliver(token, target, notice, private=False):
+    # A legenda é segura inclusive com caracteres especiais nos nomes de emissoras.
+    title, _, body = str(notice).partition('\n')
+    caption = ('<b>'+html.escape(title)+'</b>\n'+html.escape(body)).strip()
+    fields = dict(chat_id=target, parse_mode='HTML')
+    if private:
+        fields['reply_markup'] = dict(keyboard=[['/status','/falhas']],resize_keyboard=True)
+    graphic = getattr(notice,'graphic',None)
+    if graphic and len(notice.encode('utf-16-le')) <= 2048:
+        try:
+            telegram_photo(token, render(graphic), dict(fields,caption=caption))
+            return
+        except Exception as exc:
+            # Imagens bloqueadas no grupo ou bibliotecas indisponíveis no aparelho.
+            print('Envio em texto:',type(exc).__name__,flush=True)
+    tg_api(token,'sendMessage', text=caption, **fields)
 
 
 class Bot:
@@ -456,8 +858,9 @@ class Bot:
         c = self.config
         if not c['enabled']:
             raise ValueError('Ative e salve o bot antes de testar.')
-        tg_api(c['token'],'sendMessage',chat_id=int(c['chat']),
-               text=stamp()+' · FM Sentinela · Teste de alertas')
+        deliver(c['token'],int(c['chat']), '✅ FM Sentinela  ·  Teste de alertas\n'
+                +stamp()+'\n\n🔔 Canal de notificações conectado.\n'
+                'Consultas no privado do proprietário · /status e /falhas', c['chat']==c['owner'])
         return self.public()
 
     def emit(self, body):
@@ -485,7 +888,7 @@ def telegram(monitor, queue, token, owner, chat=None, controller=None, cfg=None)
     def send(text):
         if not active():
             raise InterruptedError()
-        tg_api(token,'sendMessage',chat_id=chat or owner,text=text)
+        deliver(token,chat or owner,text,(chat or owner)==owner)
 
     offset = 0
     while active():
@@ -501,9 +904,13 @@ def telegram(monitor, queue, token, owner, chat=None, controller=None, cfg=None)
                         msg.get('from', {}).get('id') == owner and
                         msg.get('chat', {}).get('type') == 'private' and
                         msg.get('text', '').startswith('/')):
-                    result = monitor.command(msg['text'].split()[0].split('@')[0])
+                    parts = msg['text'].split()
+                    parts[0] = parts[0].split('@')[0].lower()
+                    result = monitor.command(' '.join(parts))
+                    if not active():
+                        return
                     if chat and chat != owner:
-                        tg_api(token,'sendMessage',chat_id=owner,text=result)
+                        deliver(token,owner,result,True)
                     else:
                         queue.put(result)
             if controller and active():

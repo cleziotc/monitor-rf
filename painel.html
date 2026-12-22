@@ -56,7 +56,7 @@ main nav a{padding:11px 0 12px}
 .stack .row{padding:0 4px 6px;font-size:13px}.stack a{color:#98caff;text-decoration:none}
 .inc{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px;border-radius:9px;margin-top:6px;background:#19293c;padding:10px 13px;color:#e7eef8;position:relative;overflow:hidden}
 .inc strong{display:block;font-size:14px;overflow-wrap:anywhere}.inc small{color:inherit;font-size:11px}
-.inc time{font:600 16px ui-monospace,monospace}.inc:before{position:absolute;content:"";inset:0 auto 0 0;width:4px;background:currentColor}
+.elapsed{text-align:center;display:grid;gap:3px}.elapsed small{font-weight:650;letter-spacing:.6px;text-transform:uppercase;opacity:.88}.inc time{font:600 16px ui-monospace,monospace}.inc:before{position:absolute;content:"";inset:0 auto 0 0;width:4px;background:currentColor}
 .inc.active{background:#391e2b;color:#ff95a0}.inc.active:before{animation:signal 1s steps(1,end) infinite}
 .inc.active strong:before{content:"";display:inline-block;padding:4px;background:#ff5269;border-radius:50%;margin-right:7px;animation:signal 1s steps(1,end) infinite}
 .inc.recent{color:#65efb8;background:#10352d}.inc.resolved{color:white}
@@ -75,7 +75,7 @@ main nav a{padding:11px 0 12px}
 .logrow{display:grid;align-items:center;grid-template-columns:105px 1.2fr 124px 92px 2fr;gap:14px;padding:14px 16px;font-size:13px;border-top:1px solid var(--line)}
 .logrow.legend{background:#182a40;letter-spacing:.9px;font-size:11px;text-transform:uppercase;color:#b2c8e1;border:0;font-weight:700}
 .logrow small{display:block;margin-top:2px}.logrow time{font-variant-numeric:tabular-nums}
-.logrow .detail{white-space:pre-line}.logrow b{font-size:12px}.logrow .fault{color:#ffbe6d}.logrow .alert{color:#ff848f}.logrow .recovery{color:#62dfbb}
+.logrow .detail{white-space:pre-line}.logrow .elapsedLog{color:#65efb8;display:block;font-variant-numeric:tabular-nums;margin-top:4px}.logrow b{font-size:12px}.logrow .fault{color:#ffbe6d}.logrow .alert{color:#ff848f}.logrow .recovery{color:#62dfbb}
 @media(max-width:780px){.legend.logrow{display:none}.logrow{grid-template-columns:1fr 1fr;gap:6px}.logrow .detail{grid-column:1/-1}.logrow span:nth-child(even){text-align:right}.logrow:first-child{border:none}.filters label:first-child{flex-basis:100%}}
 </style></head>
 <body><main>
@@ -216,7 +216,7 @@ function stack(i,items){
   node.innerHTML=items.length?'<div class="row"><b>Eventos e alertas</b><a href="/logs">Ver logs ↗</a></div>'+items.map(e=>{
    const active=e.state==='active',recent=e.state==='recent'
    const label=active?e.label:({audio:'Áudio restabelecido',rf:'RF restabelecida',pilot:'Piloto restabelecido',rds:'RDS restabelecido',sdr:'Receptor normal'})[e.key]
-   return `<div class="inc ${e.state}"><div><strong>${escapeHTML(label)}</strong><small>${active?'Em alerta':recent?'Normalizado':'Resolvido'} · ${e.since}${e.until?' → '+e.until:''}</small></div><time title="Duração" id="duration${i}${e.key}"></time></div>`
+   return `<div class="inc ${e.state}"><div><strong>${escapeHTML(label)}</strong><small>${active?'Em alerta':recent?'Normalizado':'Resolvido'} · ${e.since}${e.until?' → '+e.until:''}</small></div><div class="elapsed"><small>Duração</small><time id="duration${i}${e.key}"></time></div></div>`
   }).join(''):''
  }
  for(const e of items)$('duration'+i+e.key).textContent=hdDuration(e.seconds)
@@ -597,11 +597,12 @@ function logPage(data,page){
  const labels={alert:'Alerta',fault:'Falha do receptor',recovery:'Normalização'}
  const params={audio:'Áudio',rf:'RF',pilot:'Piloto',rds:'RDS',sdr:'Receptor'}
  $('total').textContent=data.count+' registro'+(data.count===1?'':'s')
- $('records').innerHTML=data.rows.map(([ts,id,key,kind,detail])=>{
+ $('records').innerHTML=data.rows.map(([ts,id,key,kind,detail,seconds])=>{
+  const duration=kind==='recovery'?'<b class="elapsedLog">Duração · '+(Number.isInteger(seconds)&&seconds>=0?hdDuration(seconds):'indisponível')+'</b>':''
   const [,slot,name,freq]=stations.get(id),date=localDate(ts)
   return '<div class="logrow"><time>'+date.slice(0,10)+'<small>'+date.slice(-8)+'</small></time><span>'+escapeHTML(name)+
    '<small>Canal 0'+slot+' · '+pretty(freq)+' MHz</small></span><b class="'+kind+'">'+labels[kind]+'</b><span>'+
-   params[key]+'</span><span class="detail">'+escapeHTML(detail.replace(/^(ALERTA|NORMALIZADO|Receptor) · /,''))+'</span></div>'
+   params[key]+'</span><span class="detail">'+escapeHTML(detail.replace(/^(ALERTA|NORMALIZADO|Receptor) · /,''))+duration+'</span></div>'
  }).join('')||'<p class="emptyLog">Nenhum registro com estes filtros.</p>'
  $('pages').textContent='Página '+(page+1)+' de '+Math.max(1,Math.ceil(data.count/50))
  $('prev').disabled=!page;$('next').disabled=(page+1)*50>=data.count

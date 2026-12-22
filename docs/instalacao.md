@@ -49,7 +49,9 @@ Abra **Configurações** no painel HTTPS. Confira a identidade do equipamento e 
 
 1. Crie um bot exclusivo com @BotFather, sem webhook ou outro leitor de mensagens. Envie `/start` no privado do bot.
 2. Ative **Enviar alertas e normalizações**. Informe o token e o ID numérico da sua conta. Deixe o destino vazio para receber no privado. Para alertar um grupo, adicione o bot ao grupo com permissão para escrever e preencha o ID negativo do grupo.
-3. Clique em **Salvar Telegram**. Ao ativar, o BTV consulta `getMe` e `getChat`. Em seguida use **Enviar teste** e confirme a entrega. Teste `/status` e `/ultimo` no privado do proprietário. Grupos recebem alertas, sem comandos administrativos.
+3. Clique em **Salvar Telegram**. Ao ativar, o BTV consulta `getMe` e `getChat`. Em seguida use **Enviar teste** e confirme a entrega. Teste `/status`, `/ultimo` e `/falhas` no privado do proprietário. Grupos recebem alertas, sem comandos administrativos.
+
+A v0.4.2 gera cartões PNG no equipamento com a biblioteca Cairo da instalação HDMI. O envio é feito diretamente ao Telegram. Em um grupo, permita ao bot enviar fotos. Se a imagem falhar, o bot tenta enviar a legenda em texto. Para validar os gráficos, envie `/status` e `/falhas` no privado. O botão **Enviar teste** verifica apenas o texto no destino configurado. O teclado de consultas aparece no privado depois da primeira resposta. Grupos podem receber os avisos sem acesso aos comandos. Veja as [regras de duração e agrupamento](historico.md#duração-e-relatório-de-24-horas).
 
 O serviço grava `/var/lib/monitor-rf/telegram.json` com modo 0600. Proteja as cópias de segurança desse arquivo. O painel não devolve o token salvo. Deixar o campo vazio conserva o token. Desativar suspende também a consulta de comandos. A fila SQLite é separada por destino e guarda até 500 mensagens. Ao reativar o mesmo destino, as pendências podem ser reenviadas. Em instalações anteriores, as variáveis de ambiente do bot continuam como opção inicial até o primeiro salvamento pela página.
 

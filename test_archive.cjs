@@ -31,7 +31,7 @@ async function test(pathname){
  const common={stations:[[1,1,'<b>FM',88.3],[2,2,'Jovem Pan',91.1]],live:true}
  const data={...common,start:1800000000,end:1800003540,step:1,station:1,
   rows:[[3,...Array(7).fill([-31,-29,-21]).flat()]],heat:[['cpu',3,61500,63000,1800000180]]}
- const logs={...common,count:1,rows:[[1800000180,1,'audio','alert','<img>']]}
+ const logs={...common,count:1,rows:[[1800000180,1,'audio','recovery','<img>',15]]}
  const document={documentElement:{dataset:{api:'on',display:'off'}},getElementById:id=>nodes[id],createElement:()=>new Node(),querySelectorAll:()=>[]}
  const ctx={document,location:{pathname},window:{addEventListener(){}},URLSearchParams,AbortSignal,Blob,devicePixelRatio:1,
   setTimeout(){},clearTimeout(){},setInterval(){},URL:{createObjectURL(b){blob=b;return 'blob:x'}},Option:class{},
@@ -44,12 +44,14 @@ async function test(pathname){
   assert.match(nodes.stack0.html,/inc active/)
   assert.match(nodes.stack1.html,/inc recent/)
   assert.match(nodes.stack0.html,/inc resolved/)
+  assert.match(nodes.stack0.html,/<small>Duração<\/small><time/ )
   assert.equal(nodes.duration0audio.textContent,'00:02:10')
   assert.deepEqual(calls,['/state'])
  }else{
   assert.equal(nodes.monitor.hidden,true)
   assert.notEqual(nodes.archiveStatus.className,'bad')
   if(pathname==='/logs'){
+   assert.match(nodes.records.html,/Duração · 00:00:15/)
    assert.match(nodes.records.html,/&lt;img&gt;/)
    assert.match(nodes.records.html,/&lt;b&gt;FM/)
    assert.equal(nodes.next.disabled,true)
