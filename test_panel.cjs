@@ -61,7 +61,7 @@ thermalTest().catch(err=>{console.error(err);process.exitCode=1})
 
 async function adminTest(path){
  const template=fs.readFileSync('admin.html','utf8')
- const registry={}, calls=[]
+ const registry={}, calls=[], reads=[]
  class Node {
   constructor(){this.children=[];this.textContent=''}
   set innerHTML(t){this.html=t;for(const m of t.matchAll(/id="([^"]+)"/g))registry[m[1]]=new Node()}
@@ -79,18 +79,34 @@ async function adminTest(path){
  const state={indicator:{label:'Ethernet OK - RF indisponível',level:'bad'},rows,box:{ready:true,version:'0.3.0-alpha.3'},channels:[{m:{rf:-24,rds:-38,rds_raw:-120,rds_floor:-55,clip:0},at:'agora'},{error:'USB'}]}
  const bot={enabled:true,owner:'123',chat:'123',configured:true}
  const u={version:state.box.version,latest:'v0.3.0',previous:'0.3.0-alpha.2',notes:'<img src=x>',available:true,history:[{ts:10,message:'OK',version:'X'}]}
- const replies={'/state':state,'/settings':{rows,gains:[14.4,16.6],windows:[.25,1],bot,viewers:[]},'/receivers':{retuned:[1]},'/telegram':bot,'/updates':u}
+ const storage={capacity:32000000000,total:31000000000,used:15500000000,available:14200000000,boot:true}
+ const replies={'/state':state,'/settings/storage':{storage},'/settings':{rows,gains:[14.4,16.6],windows:[.25,1],bot,viewers:[]},'/receivers':{retuned:[1]},'/telegram':bot,'/updates':u}
  const ctx={location:{pathname:path},document:doc,AbortSignal,window:{addEventListener(){}},Option:class{},
   setTimeout(){},clearTimeout(){},confirm:()=>true,fetch:async(url,opts)=>{
+   reads.push(url)
    if(opts.body){assert.equal(opts.headers['X-FM-Panel'],'1');calls.push([url,JSON.parse(opts.body)])}
    return {ok:true,json:async()=>structuredClone(replies[url]||{})}
   }}
  await vm.runInNewContext(template.split('<script>')[1].split('</script>')[0],ctx)
+ await new Promise(resolve=>setImmediate(resolve))
  const ui=registry
  assert.equal(ui.fatal.textContent,'')
  assert.equal(ui.mode.textContent,state.indicator.label)
  assert.equal(ui.mode.className,'badge bad')
  if(path==='/configuracoes'){
+  assert.equal(ui.cardCapacity.textContent,'32,00 GB')
+  assert.equal(ui.cardTotal.textContent,'31,00 GB')
+  assert.equal(ui.cardUsed.textContent,'15,50 GB')
+  assert.equal(ui.cardAvailable.textContent,'14,20 GB')
+  assert.equal(ui.cardMeter.value,50)
+  assert.equal(ui.cardPercent.textContent,'50,0% em uso')
+  assert.match(ui.cardHint.textContent,/inicialização/)
+  await ctx.poll()
+  assert.equal(reads.filter(url=>url==='/settings/storage').length,1)
+  replies['/settings/storage']={storage:null}
+  await ctx.readCard()
+  assert(ui.cardDetails.hidden)
+  assert.match(ui.cardHint.textContent,/indisponível/)
   assert(!ui.receivers.html.includes('<img'))
   assert.equal(ui.station0.textContent,rows[0].name)
   assert.match(ui.raw0.textContent,/75/);assert.match(ui.avg0.textContent,/38/)
@@ -143,6 +159,8 @@ async function adminTest(path){
   assert.equal(ui.viewerList.children.length,0)
   assert.equal(ui.viewerName.readOnly,false)
  }else{
+  assert(!reads.includes('/settings/storage'))
+  assert.equal(ui.cardCapacity.textContent,'')
   assert.equal(ui.notes.textContent,u.notes);assert.equal(ui.history.children.length,1)
   assert.equal(ui.install.disabled,false);assert.equal(ui.rollback.disabled,false)
   await ui.install.onclick();assert.equal(calls[0][0],'/update/install')
@@ -177,6 +195,7 @@ function scheduleChrome(){
    let submission
    window.fetch=async(url,opts)=>({ok:true,json:async()=>{
     if(url==='/state')return {box:{ready:true,version:'0.4.3'},indicator:{label:'Ethernet OK - RF OK',level:'ok'},rows:initialRows,channels:[{},{}]}
+    if(url==='/settings/storage')return {storage:{capacity:32000000000,total:31000000000,used:15500000000,available:14200000000,boot:true}}
     if(url==='/settings')return {rows:initialRows,bot:savedBot,gains:[14.4],windows:[1],viewers:['teste']}
     if(url==='/viewers')return {viewers:['teste',JSON.parse(opts.body).name]}
     submission=JSON.parse(opts.body)
@@ -196,6 +215,8 @@ function scheduleChrome(){
     setTimeout(()=>{
      const ok=submission?.daily_enabled&&submission.daily_time==='17:45'&&submission.token===''
       &&el('dailyEnabled').checked&&el('dailyTime').value==='17:45'&&el('botMsg').textContent.includes('17:45')
+      &&el('cardMeter').value===50&&el('cardMeter').offsetWidth>0&&el('cardCapacity').textContent==='32,00 GB'
+      &&el('cardAvailable').getBoundingClientRect().right<=innerWidth
       &&el('dailyTime').getBoundingClientRect().right<=innerWidth
       &&el('viewerPassword').value===''&&el('viewerList').children.length===2
       &&el('saveViewer').getBoundingClientRect().right<=innerWidth&&el('saveViewer').offsetWidth>0
@@ -209,7 +230,7 @@ function scheduleChrome(){
    const out=execFileSync(chrome,['--headless','--disable-gpu','--no-first-run','--user-data-dir='+dir+'/profile',
     '--window-size='+size,'--virtual-time-budget=700','--dump-dom','file://'+file],{encoding:'utf8',timeout:30000,stdio:['ignore','pipe','pipe']})
    assert(out.includes('data-scheduled="true"'),size+' '+out.match(/id="botMsg"[^>]*>[^<]*/)?.[0]+' '+out.match(/id="fatal"[^>]*>[^<]*/)?.[0])
-   console.log('Chrome OK · usuários e agendamento · '+size)
+   console.log('Chrome OK · microSD, usuários e agendamento · '+size)
   }
  }finally{fs.rmSync(dir,{recursive:true,force:true})}
 }

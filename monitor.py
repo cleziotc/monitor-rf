@@ -1460,6 +1460,9 @@ def handler(monitor, password, box=None, display=False):
             elif not display and self.path in ('/configuracoes','/atualizacoes'):
                 self.record(AUDIT_ROUTES[route], 'Página aberta')
                 self.page(admin)
+            elif sessions and not self.viewer and self.path == '/settings/storage':
+                usage = appliance.card_usage(monitor.config.parent) if monitor.config else None
+                self.reply(200, json.dumps(dict(storage=usage)).encode())
             elif not display and self.path == '/settings':
                 state = monitor.state()
                 data = dict(rows=state['rows'], gains=radio.GAINS, windows=radio.WINDOWS,

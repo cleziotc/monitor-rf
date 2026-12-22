@@ -52,6 +52,19 @@ main nav{display:flex;flex-wrap:wrap;gap:0 26px;margin:0 -1px;border-bottom:1px 
 main nav a{padding:11px 0 12px}
 @media(max-width:735px){.network #lan{display:none}main nav{gap:0 15px;font-size:13px}.signature{font-size:18px}.network{gap:6px}}
 @media(max-width:530px){.network #version{display:none}.network #mode{font-size:10px}.signature{gap:7px}.signature svg{width:33px}.mast{gap:5px}main nav{display:grid;grid-template-columns:repeat(6,1fr);gap:0}main nav a{text-align:center;grid-column:span 2;padding:8px 0;font-size:12px}main nav a:nth-child(n+4){grid-column:span 3}}
+#storage h2{display:flex;align-items:center;gap:9px}
+#storage svg{color:var(--green)}
+#storage .row strong{font-size:15px;font-variant-numeric:tabular-nums}
+#storage progress{display:block;width:100%;height:9px;margin:15px 0 12px;appearance:none;border:none;border-radius:8px;overflow:hidden;background:#293d53}
+#storage progress::-webkit-progress-bar{background:#293d53}
+#storage progress::-webkit-progress-value{background:currentColor;border-radius:8px}
+#storage progress::-moz-progress-bar{background:currentColor;border-radius:8px}
+#storage dl{display:flex;gap:10px 32px;flex-wrap:wrap;margin:0}
+#storage dl div{min-width:88px;flex:auto}
+#storage dt{color:var(--muted);font-size:13px}
+#storage dd{margin:2px 0 0;font-size:17px;font-weight:650;font-variant-numeric:tabular-nums}
+#storage .hint{margin-bottom:0}
+@media(max-width:600px){#storage dl{display:grid;grid-template-columns:1fr 1fr;gap:12px}}
 #access .fields{margin-top:16px}
 .secretField{display:flex;align-items:stretch;margin-top:5px}
 .secretField input{margin:0;border-radius:8px 0 0 8px}
@@ -116,6 +129,22 @@ main nav a{padding:11px 0 12px}
    <div id="viewerList"></div>
   </fieldset>
  </form>
+</section>
+<section id="storage" aria-labelledby="storageTitle">
+ <div class="row">
+  <h2 id="storageTitle"><svg width="21" height="24" viewBox="0 0 21 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.6" aria-hidden="true"><path d="M2 10 9 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2zM10 6v4m3-4v4m3-4v4M6 18h9"/></svg>Cartão microSD</h2>
+  <strong id="cardPercent"></strong>
+ </div>
+ <div id="cardDetails" hidden>
+  <progress id="cardMeter" max="100" aria-label="Ocupação do espaço formatado"></progress>
+  <dl>
+   <div><dt>Capacidade total</dt><dd id="cardCapacity"></dd></div>
+   <div><dt>Espaço formatado</dt><dd id="cardTotal"></dd></div>
+   <div><dt>Ocupado</dt><dd id="cardUsed"></dd></div>
+   <div><dt>Disponível</dt><dd id="cardAvailable"></dd></div>
+  </dl>
+ </div>
+ <p class="hint" id="cardHint">Consultando o cartão…</p>
 </section>
 </div>
 <div id="updates" hidden>
@@ -284,6 +313,30 @@ function initAccess(names){
  }
  render(names)
 }
+let nextCardRead=0
+async function readCard(){
+ nextCardRead=Date.now()+60000
+ let card
+ try{card=(await request('/settings/storage')).storage}catch{}
+ $('cardDetails').hidden=!card
+ if(!card){
+  txt('cardPercent','')
+  txt('cardHint','Leitura do cartão indisponível. Nova tentativa em um minuto.')
+  return
+ }
+ const percent=100*card.used/card.total
+ const size=n=>num((n/1e9).toFixed(2))+' GB'
+ const tone=percent>=95?'error':percent>=85?'warn':'ok'
+ $('cardMeter').value=percent
+ $('cardMeter').className=$('cardPercent').className=tone
+ txt('cardPercent',num(percent.toFixed(1))+'% em uso')
+ txt('cardCapacity',size(card.capacity))
+ txt('cardTotal',size(card.total))
+ txt('cardUsed',size(card.used))
+ txt('cardAvailable',size(card.available))
+ txt('cardHint',(card.boot?'Sistema e inicialização':'Partição do sistema')+
+  ' · Percentual sobre o espaço formatado. O disponível exclui a reserva do sistema.')
+}
 async function init(){
  const data=await request('/settings')
  config=data;fillRadio();fillBot(data.bot);initAccess(data.viewers)
@@ -383,6 +436,7 @@ async function poll(){
   if(settings){
    if(!config)await init()
    diagnostics(s)
+   if(Date.now()>=nextCardRead)readCard()
   }else{
    const u=await request('/updates')
    if(id!==epoch)return

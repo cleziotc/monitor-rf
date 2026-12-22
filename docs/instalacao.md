@@ -151,3 +151,11 @@ Use até 48 caracteres no nome, incluindo letras, números, ponto, hífen ou sub
 Para substituir uma senha, clique em **Trocar senha**, digite a nova e salve. Para remover uma conta, clique em **Excluir** e confirme. A mudança invalida as credenciais anteriores e encerra o envio de áudio daquela conta. As outras contas continuam funcionando.
 
 A instalação dedicada guarda os registros de consulta em `/var/lib/monitor-rf/local.viewers.json` com permissão 0600. Cada senha usa PBKDF2-HMAC-SHA256 com sal aleatório próprio e 600 mil iterações. O painel mostra apenas os nomes. Após tentativas incorretas repetidas, aguarde 30 segundos antes de tentar novamente. A conta administrativa permanece em `/etc/monitor-rf/monitor.env`. Ao voltar para uma versão anterior à 0.4.5, os acessos de consulta deixam de funcionar até reinstalar uma versão compatível. O arquivo de contas permanece no equipamento.
+
+## Cartão microSD
+
+Entre como administrador e vá ao fim de **Configurações**. A leitura ocorre ao abrir a página e a cada minuto enquanto ela permanece aberta. Os valores usam GB decimais, com 1 GB equivalente a um bilhão de bytes.
+
+O painel identifica o cartão SD que contém os dados do Sentinela e lê sua capacidade física. A barra mostra a proporção ocupada do espaço formatado. O cálculo soma a partição do sistema e a de inicialização quando `/boot` pertence a outra partição do mesmo cartão. A reserva do sistema de arquivos fica fora do espaço disponível. A memória interna do Android fica fora da medição.
+
+Se o serviço não conseguir identificar o cartão ou medir o uso, o painel indica leitura indisponível e tenta novamente em um minuto.

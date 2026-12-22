@@ -80,7 +80,7 @@ class Access(unittest.TestCase):
         self.assertTrue(state['read_only'] and state['can_listen'])
         self.assertNotIn('viewers', state)
         self.assertFalse(json.loads(self.request('/state'))['read_only'])
-        for path in ('/configuracoes','/atualizacoes','/settings','/updates','/viewers','/settings?x=1'):
+        for path in ('/configuracoes','/atualizacoes','/settings','/updates','/viewers','/settings?x=1','/settings/storage'):
             self.request(path, self.viewer, status=403)
         for path in ('/limits','/receivers','/telegram','/telegram/test','/update/check',
                      '/update/install','/update/rollback','/viewers','/unknown'):

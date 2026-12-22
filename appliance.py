@@ -18,6 +18,46 @@ STATUS = Path('/opt/monitor-rf/update.json')
 ACTIONS = ('check', 'install', 'rollback')
 
 
+def sd_device(path, sysdev=Path('/sys/dev/block')):
+    """Identifica o cartão pelo dispositivo que contém o diretório de dados."""
+    dev = path.stat().st_dev
+    node = (sysdev / f'{os.major(dev)}:{os.minor(dev)}').resolve(strict=True)
+    disk = node.parent if (node/'partition').exists() else node
+    if (disk/'device/type').read_text().strip() != 'SD':
+        return None
+    return disk, dev
+
+
+def card_usage(path, boot=Path('/boot')):
+    """Conta a partição de boot apenas se for outra partição do mesmo cartão."""
+    try:
+        source = sd_device(path)
+        if not source:
+            return None
+        disk, dev = source
+        # O atributo size do Linux é expresso em setores de 512 bytes.
+        capacity = int((disk/'size').read_text()) * 512
+        paths = [path]
+        try:
+            other = sd_device(boot)
+            if other and other[0] == disk and other[1] != dev:
+                paths.append(boot)
+        except (OSError, RuntimeError):
+            pass
+        total = used = available = 0
+        for mount in paths:
+            fs = os.statvfs(mount)
+            total += fs.f_blocks * fs.f_frsize
+            used += (fs.f_blocks - fs.f_bfree) * fs.f_frsize
+            available += max(0, fs.f_bavail) * fs.f_frsize
+        if not 0 <= used <= total <= capacity or not total:
+            return None
+        return dict(capacity=capacity, total=total, used=used, available=available,
+                    boot=len(paths) == 2)
+    except (OSError, ValueError, RuntimeError):
+        return None
+
+
 def panel_indicator(data):
     """Um único indicador para o navegador e o HDMI, independente dos alarmes de áudio."""
     if not data['live']:

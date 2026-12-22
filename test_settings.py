@@ -26,6 +26,54 @@ class Settings(unittest.TestCase):
     def start(self):
         return monitor.Monitor(json.loads(self.path.read_text()),lambda t: None,True,self.path)
 
+    def test_card_partitions_and_reserved_blocks(self):
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as root:
+            disk = Path(root)
+            (disk/'size').write_text('1000')
+            data = SimpleNamespace(f_blocks=900, f_bfree=400, f_bavail=355, f_frsize=512)
+            boot = SimpleNamespace(f_blocks=80, f_bfree=60, f_bavail=60, f_frsize=512)
+            with patch('appliance.sd_device',side_effect=[(disk,2),(disk,1)]), \
+                    patch('appliance.os.statvfs',side_effect=[data,boot]):
+                self.assertEqual(appliance.card_usage(disk), dict(
+                    capacity=512000, total=980*512, used=520*512, available=415*512, boot=True))
+            for second in ((disk,2),(disk/'other',1),None):
+                with patch('appliance.sd_device',side_effect=[(disk,2),second]), \
+                        patch('appliance.os.statvfs',return_value=data) as read:
+                    self.assertEqual(appliance.card_usage(disk)['used'],500*512)
+                    read.assert_called_once_with(disk)
+            with patch('appliance.sd_device',side_effect=PermissionError()):
+                self.assertIsNone(appliance.card_usage(disk))
+
+    def test_card_detected_from_data_directory(self):
+        import os
+        with tempfile.TemporaryDirectory() as root:
+            sysdev = Path(root)
+            disk = sysdev/'mmcblk3'
+            (disk/'device').mkdir(parents=True)
+            node = disk/'mmcblk3p2'
+            node.mkdir()
+            (node/'partition').write_text('2')
+            dev = sysdev.stat().st_dev
+            (sysdev/f'{os.major(dev)}:{os.minor(dev)}').symlink_to(node)
+            (disk/'device/type').write_text('SD\n')
+            self.assertEqual(appliance.sd_device(sysdev,sysdev),(disk.resolve(),dev))
+            (disk/'device/type').write_text('MMC\n')
+            self.assertIsNone(appliance.sd_device(sysdev,sysdev))
+
+    def test_card_admin_only(self):
+        get = self.server()
+        local = self.server(True)
+        with patch('appliance.card_usage',return_value={'capacity':32000000000}) as sample:
+            get('/settings/storage',auth=False,status=401)
+            local('/settings/storage',status=404)
+            for path in ('/state','/updates','/settings'):
+                self.assertNotIn('storage', json.loads(get(path)))
+            self.assertNotIn('storage', json.loads(local('/state')))
+            sample.assert_not_called()
+            self.assertEqual(json.loads(get('/settings/storage'))['storage']['capacity'],32000000000)
+            sample.assert_called_once_with(self.root)
+
     def test_gain_and_restore(self):
         self.assertEqual(self.rf[0]['agc'],False)
         self.assertIn('14.4',radio.command(self.m.rows[0]))
