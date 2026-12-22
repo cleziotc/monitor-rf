@@ -105,6 +105,46 @@ def unit(k):
     return 'dBFS' if k == 'rf' else 'dBr'
 
 
+HDMI_PRIORITY = ('sdr', 'rf', 'audio', 'pilot', 'rds')
+GREEN_SECONDS = 120
+WHITE_SECONDS = 900
+
+
+class Incidents:
+    """Uma ocorrência por parâmetro. A tela pode reiniciar sem perder a contagem."""
+    def __init__(self):
+        self.rows = {}
+
+    def begin(self, key, label):
+        row = self.rows.get(key)
+        if row is None or row['end'] is not None:
+            row = dict(key=key, start=time.monotonic(), since=stamp()[-8:], end=None, until=None)
+            self.rows[key] = row
+        # Uma mudança de gravidade mantém o início da mesma falha.
+        row['label'] = label
+
+    def finish(self, key):
+        row = self.rows[key]
+        row.update(end=time.monotonic(), until=stamp()[-8:])
+
+    def visible(self, now):
+        items = []
+        for key, row in self.rows.items():
+            end = row['end']
+            if end is None:
+                state, priority, stop = 'active', HDMI_PRIORITY.index(key), now
+            else:
+                age = now - end
+                if age >= GREEN_SECONDS + WHITE_SECONDS:
+                    continue
+                state = 'recent' if age < GREEN_SECONDS else 'resolved'
+                priority, stop = -end, end
+            data = dict(key=key, label=row['label'], since=row['since'], until=row['until'],
+                        seconds=max(0, int(stop - row['start'])), state=state)
+            items.append(((end is not None, priority), data))
+        return [item for _, item in sorted(items, key=lambda pair: pair[0])]
+
+
 class Channel:
     def __init__(self, p, notify):
         self.p = p
@@ -114,6 +154,7 @@ class Channel:
         self.m = None
         self.at = None
         self.error = None
+        self.incidents = Incidents()
         self.active = {}
         self.reset()
 
@@ -131,6 +172,7 @@ class Channel:
         self.m = None
         self.at = stamp()
         if self.error != text:
+            self.incidents.begin('sdr', text)
             self.event('Receptor · ' + text)
         self.error = text
 
@@ -139,6 +181,7 @@ class Channel:
             self.fault('Possível saturação do conversor')
             return
         if self.error:
+            self.incidents.finish('sdr')
             self.event('Receptor · leituras retomadas')
         self.error = None
         if 'rds_power' in m:
@@ -170,11 +213,14 @@ class Channel:
             if k not in self.active and self.below[k] >= seconds:
                 label = 'Possível silêncio em L+R' if k == 'audio' and self.silent >= seconds else LABELS[k]
                 self.active[k] = label
+                self.incidents.begin(k, label)
                 self.event(f'ALERTA · {label} por {seconds} s\n{reading}')
             elif k in self.active and self.good[k] >= 2:
+                self.incidents.finish(k)
                 self.event(f'NORMALIZADO · {self.active.pop(k)}\n{reading}')
             elif k == 'audio' and self.active.get(k) == LABELS[k] and self.silent >= seconds:
                 self.active[k] = 'Possível silêncio em L+R'
+                self.incidents.begin(k, self.active[k])
                 self.event(f'ALERTA · Possível silêncio em L+R por {seconds} s\n{reading}')
 
     def state(self):
@@ -212,6 +258,7 @@ class Monitor:
                     changed.append(i+1)
                     c.at = c.m = c.error = None
                     c.active.clear()
+                    c.incidents.rows.clear()
                     c.reset()
                 elif p['window'] != c.p['window']:
                     c.rds.clear()
@@ -229,10 +276,15 @@ class Monitor:
         except (OSError, sqlite3.Error) as exc:
             print('Falha ao armazenar aviso', type(exc).__name__, body, flush=True)
 
-    def state(self):
+    def state(self, display=False):
         with self.lock:
-            return copy.deepcopy(dict(live=self.live, rows=self.rows, log=self.log,
-                                       channels=[c.state() for c in self.channels]))
+            channels = [c.state() for c in self.channels]
+            if display:
+                now = time.monotonic()
+                for view, channel in zip(channels, self.channels):
+                    view['incidents'] = channel.incidents.visible(now)
+            return copy.deepcopy(dict(live=self.live, rows=self.rows,
+                                      log=[] if display else self.log, channels=channels))
 
     def save(self, changes):
         with self.lock:
@@ -509,7 +561,7 @@ def handler(monitor, password, box=None, display=False):
             elif box and not display and self.path == '/thermal':
                 self.reply(200, json.dumps(box.thermal.history, separators=(',', ':')).encode())
             elif self.path == '/state':
-                data = monitor.state()
+                data = monitor.state(display=display)
                 if box:
                     data['box'] = box.info(display)
                 self.reply(200, json.dumps(data).encode())

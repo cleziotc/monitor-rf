@@ -9,21 +9,12 @@ main{max-width:1120px;margin:auto;padding:20px 25px 36px}header,.row,.left,.tool
 @media(max-width:820px){main{padding:15px 12px}.grid{gap:12px}.metric,.head,.events{padding-left:14px;padding-right:14px}.set{font-size:12px}h2{font-size:19px}.freq{font-size:20px}.set input{width:48px}.metric b{font-size:14px}}
 @media(max-width:710px){.grid{grid-template-columns:1fr}.tools{gap:6px}header .label{display:none}#summary{margin:14px 0}#summary p{font-size:13px}.savebar{align-items:stretch}.savebar button{flex:1}.savebar span{width:100%}.set input{width:53px}.range{height:34px}.badge{font-size:10px}.head{padding-top:14px}.metric{padding-top:12px}.notice{font-size:11px}}
 #lan{font:600 16px ui-monospace,monospace;color:#81dfc8;overflow-wrap:anywhere}
-html[data-display=on] .savebar,html[data-display=on] #status,html[data-display=on] footer{display:none}
-html[data-display=on] body{cursor:none;user-select:none;overflow:hidden}
-html[data-display=on] main{max-width:95vw;padding:2vh 2vw}
-html[data-display=on] .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
-html[data-display=on] .metric{padding:1.3vh 1.6vw}
-html[data-display=on] .range{height:2.7vh;opacity:1}
-html[data-display=on] .set input{opacity:1;padding:1px;color:inherit;border:none;background:transparent;width:35px}
-html[data-display=on] #summary{margin:1.2vh 0}
-html[data-display=on] .head{padding:1vh 1.6vw}
-html[data-display=on] header{padding-bottom:1vh}
-html[data-display=on] .events{margin-top:1.2vh;padding:1vh 1.6vw}
-html[data-display=on] #feed div{white-space:normal;margin-top:4px;padding-top:4px}
-html[data-display=on] #feed div:not(:first-child){display:none}
-@media(min-height:950px){html[data-display=on] body{font-size:18px}html[data-display=on] .metric b,html[data-display=on] .set,html[data-display=on] #feed div{font-size:17px}html[data-display=on] .value,html[data-display=on] #lan{font-size:23px}}
-@media(max-height:800px){html[data-display=on] .metric{padding:.7vh 1.5vw}html[data-display=on] .meter{margin-top:5px;height:11px}html[data-display=on] h1{font-size:22px}html[data-display=on] #lead{display:none}html[data-display=on] .events{margin-top:5px}html[data-display=on] #feed div{font-size:12px}}
+html[data-display=on] body{margin:0;background:#080f1b;overflow:hidden;cursor:none;user-select:none}
+html[data-display=on] main{display:none}
+#hdmi{width:100vw;height:100vh;display:grid;place-items:center;color:#ffbf60;font:700 2.3vw Inter,Arial,sans-serif}
+#hdmi>svg{display:block;width:100vw;height:100vh;min-width:0;min-height:0;font:400 18px Inter,Arial,sans-serif}
+#hdmi .pulse{animation:signal 1s steps(1,end) infinite}
+@keyframes signal{0%,100%{opacity:1}50%{opacity:.22}}
 #temps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(355px,100%),1fr));gap:10px 18px;margin-bottom:14px}
 .sensor{display:flex;align-items:center;gap:14px;padding:11px 17px;border:1px solid var(--line);border-radius:12px;background:#101d2c;--heat:#55ddbd}
 .sensor.warning{--heat:var(--amber)}.sensor.danger{--heat:var(--red)}.sensor.missing{--heat:var(--muted)}
@@ -39,31 +30,6 @@ html[data-display=on] #feed div:not(:first-child){display:none}
 .plot aside,.times{display:flex;justify-content:space-between;color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
 .plot aside{flex-direction:column;text-align:right;height:100px}
 .times{padding:4px 0 0 54px}.plot-title{margin:16px 0 0;gap:5px}
-html[data-display=on] #temps{grid-template-columns:repeat(auto-fit,minmax(0,1fr));margin-bottom:1vh}
-html[data-display=on] .sensor{padding:.8vh 1.4vw}
-html[data-display=on] .heat-info{font-size:clamp(12px,1.4vh,16px)}
-html[data-display=on] .sensor .reading{font-size:clamp(20px,2.45vh,28px)}
-html[data-display=on] .metric{padding-block:1vh}
-html[data-display=on] #feed div{padding-bottom:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-html[data-display=on] .fill{transition:none}
-html[data-display=on] .sensor{min-width:0}
-html[data-display=on] .heat-info .row{gap:3px}
-html[data-display=on] #temps:has(>.sensor:nth-child(3)) .sensor{padding-inline:.7vw;gap:.6vw}
-@media(max-height:949px){
- html[data-display=on] main{padding-block:1vh}
- html[data-display=on] .metric{padding-block:.6vh}
- html[data-display=on] .head,html[data-display=on] .events{padding-block:.45vh}
- html[data-display=on] .head .row+.row{margin-top:0}
- html[data-display=on] #summary{margin:.5vh 0}
- html[data-display=on] .meter{margin-top:5px;height:10px}
- html[data-display=on] .mark{height:18px}
- html[data-display=on] .range{height:2.35vh}
- html[data-display=on] .events h2{font-size:14px}
- html[data-display=on] .events{display:flex;gap:14px;align-items:center}
- html[data-display=on] #bot{display:none}
- html[data-display=on] #feed{min-width:0}
- html[data-display=on] #feed div{padding:0;margin:0;border:0}
-}
 @media(max-width:940px){
  .sensor{padding:10px 12px;gap:10px}.sensor .reading{font-size:19px}
  .heat-info .row{gap:3px}
@@ -129,7 +95,6 @@ function temperatures(data){
  const valid=data?.sensors.length
  $('temps').hidden=false
  $('temps').innerHTML=valid?data.sensors.map(sensorCard).join(''):'<small>Temperatura do BTV indisponível</small>'
- if(display)return
  $('thermLog').hidden=false
  if(!valid){
   $('heatNote').textContent='Aguardando sensores do BTV.'
@@ -241,7 +206,6 @@ function build(){
   for(let suffix of ['limit','time'])$(i+k+suffix).oninput=()=>{mark(i,k);dirty=true;info('Alterações pendentes. Salve para aplicar.','warn')}
  }))
  fillInputs();built=true
- if(display)document.querySelectorAll('input,button,select').forEach(el=>el.disabled=true)
 }
 function paintFeed(){
  let items=preview?[preview,...log]:log
@@ -359,7 +323,181 @@ $('status').onclick=()=>{
  preview=(live?'':'SIMULAÇÃO · ')+'/status\n'+last.map((c,i)=>rows[i].name+' · '+(c.at||'')+'\n'+(c.error||keys.map(k=>specs[k][0]+' '+$(i+k+'value').textContent+' '+$(i+k+'note').textContent).join('  ·  '))).join('\n\n')
  paintFeed();$('feed').scrollTop=0;$('feed').scrollIntoView({behavior:'smooth',block:'nearest'})
 }
-if(api){refresh();setInterval(refresh,500)}
+// Saída local, sem controles. O desenho é reconstruído apenas se a disposição mudar.
+function hdDuration(seconds){
+ const pad=n=>String(n).padStart(2,'0')
+ return [Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60].map(pad).join(':')
+}
+function hdLayout(data){
+ const {box,channels,rows}=data
+ const white='#f3f8ff',dim='#a7b9d1',mint='#56e6c2',blue='#84c6ff',bg='#080f1b',panel='#101d30',border='#28394f',red='#ff6375',green='#55efac'
+ const R=(x,y,w,h,f,r=0,b='none',sw=1,op=1)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${f}" rx="${r}" stroke="${b}" stroke-width="${sw}" opacity="${op}"/>`
+ const C=(x,y,r,f,b='none',sw=1,op=1)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${f}" stroke="${b}" stroke-width="${sw}" opacity="${op}"/>`
+ const path=(d,c,w=2,fill='none')=>`<path d="${d}" stroke="${c}" fill="${fill}" stroke-linecap="round" stroke-linejoin="round" stroke-width="${w}"/>`
+ const T=(x,y,t,size=24,c=white,b=400,align='start',space=0,mono=false)=>`<text x="${x}" y="${y}" fill="${c}" font-family="${mono?'DejaVu Sans Mono,monospace':'Inter,Arial,sans-serif'}" font-size="${size}" font-weight="${b}" text-anchor="${align}" letter-spacing="${space}">${escapeHTML(t)}</text>`
+ const M=(x,y,t,s=22,c=white,b=700,a='start')=>T(x,y,t,s,c,b,a,0,true)
+ const group=(x,y,data,scale=1)=>`<g transform="translate(${x} ${y}) scale(${scale})">${data}</g>`
+ const pill=(x,y,w,name,c,fill,dot=true)=>R(x,y,w,36,fill,9)+(dot?C(x+17,y+18,4.5,c):'')+T(x+w/2+(dot?8:0),y+24,name,16,c,700,'middle',.8)
+ const waves=(c)=>[15,26,42,28,13].map((h,i)=>R(i*8,-h/2,4.5,h,c,2)).join('')
+ const bell=c=>path('M4 20h22c-2-2-3-3-3-10a8 8 0 0 0-16 0c0 7-1 8-3 10ZM12 25q3 4 6 0',c,2.4)
+ const ico=(state,c)=>C(0,0,21,'none',c,3.2)+path(state===1?'M-10 0l7 7 14-15':'M0-12V0l9 6',c,3.4)
+ function mark(k,c){
+  const g=(d)=>path(d,c,2.9)
+  return [g('M-16 -3v6M-8 -10v20M0 -16v32M8 -8V8M16 -4v8'),
+  g('M-15 12V7M-5 12V0M5 12V-7M15 12V-14'),
+  g('M-18 0Q-9 -24 0 0T18 0'),
+  g('M-8 -8Q-15 0 -8 8M8 -8Q15 0 8 8M-13 -13Q-26 0 -13 13M13 -13Q26 0 13 13')+C(0,0,3.5,c),
+  g('M0 -16V16M-4 -12L0 -16 4 -12M0 9L-12 0V-7M0 4L12 -3V-9')+C(-12,-7,2,c)+R(9,-11,6,6,c,1)][k]
+ }
+
+ const left=40,step=932,cw=908,accent=[mint,blue]
+ const slots=Math.max(...channels.map(c=>c.incidents.length))
+ const id=(name,element)=>element.replace(' ',' id="'+name+'" ')
+ const recovered={audio:'Áudio restabelecido',rf:'RF restabelecida',pilot:'Piloto restabelecido',rds:'RDS restabelecido',sdr:'SDR reconectado'}
+ const label={audio:'Áudio baixo',rf:'RF baixa',pilot:'Piloto baixo',rds:'RDS baixo',sdr:'SDR sem leitura'}
+ function incident(e,i,y){
+  const active=e.state==='active',recent=e.state==='recent'
+  const color=active?'#ff7382':recent?'#56edac':'#e2ebf8'
+  const fill=active?'#351a28':recent?'#0b302b':'#142133'
+  const stroke=active?'#b84054':recent?'#1b775b':'#384a61'
+  let title=active?label[e.key]:recovered[e.key]
+  if(active&&e.key==='audio'&&e.label.includes('silêncio'))title='Possível silêncio'
+  if(active&&e.key==='sdr'&&e.label.includes('saturação'))title='SDR saturado'
+  let s=R(0,0,cw,71,fill,12,stroke,1.25)
+  const icon=active?mark([...keys,'sdr'].indexOf(e.key),color):ico(recent?1:2,color)
+  const signal=R(0,7,6,57,color,3)+C(46,35.5,24,color,'none',0,.16)+group(46,35.5,icon,active ? .90 : .74)
+  s+=active?'<g class="pulse">'+R(0,0,cw,71,'#f52042',12,'none',0,.16)+signal+'</g>':signal
+  s+=T(86,32,title,24,white,700,'start',-.5)
+  s+=T(87,56,active?'EM ALERTA':recent?'NORMALIZADO':'RESOLVIDO',15.5,color,700,'start',1.3)
+  s+=M(442,44,e.since,22,active?'#ffced4':dim,400,'middle')
+  s+=M(622,44,e.until||'—',22,recent?green:dim,400,'middle')
+  s+=R(711,14,1,43,color,0,'none',1,.23)
+  s+=id('elapsed'+i+e.key,M(809,44,hdDuration(e.seconds),e.seconds>=360000?22:26,color,700,'middle'))
+  return group(0,y,s)
+ }
+ function column(c,i){
+  const r=rows[i],color=accent[i],count=c.incidents.filter(e=>e.state==='active').length
+  const head=100,dy=(1042-172-head-(slots?54+slots*79:0))/4,height=head+4*dy
+  let s=R(0,0,cw,height,panel,17,border,1.5)+path('M17 1H891',color,3)
+  s+=T(25,34,'RTL-SDR V3    /    0'+(i+1)+'   ·   '+(r.agc?'AGC':pretty(r.gain)+' dB FIXO'),17,dim,700,'start',1.35)
+  const title=Array.from(r.name)
+  s+=T(24,79,title.length>21?title.slice(0,20).join('')+'…':r.name,title.length>14?24:37,white,700,'start',-.9)
+  s+=M(884,78,pretty(r.mhz)+' MHz',34,color,700,'end')
+  const status=count?count+' ALERTA'+(count>1?'S':''):!c.m?'INICIANDO':Object.values(c.below).some(Boolean)?'CONTAGEM':'NORMAL'
+  const state=count?red:status==='NORMAL'?mint:'#ffc364'
+  s+=pill(718,11,166,status,state,count?'#461f30':state===mint?'#103a35':'#402f1b')
+  for(const [j,k] of keys.entries()){
+   const code=i+k,alarm=!!c.active[k],col=alarm?red:color,y=head+j*dy
+   const offset=(dy-92)*.5+Math.max(0,(90-dy)*.11)
+   const bar=y+offset+49-Math.max(0,(90-dy)*.18),barH=Math.min(34,Math.max(18,dy*.2))
+   s+=R(1,y,cw-2,1,border)
+   if(alarm)s+=R(2,y+2,cw-4,dy-4,'#231c2d',10)
+   s+=T(25,y+offset+32,specs[k][0],24,alarm?'#ffadb6':white,700)
+   s+=id('val'+code,M(883,y+offset+33,'—',27,col,700,'end'))
+   s+=id('note'+code,T(446,y+offset+31,'',18,dim,400,'middle'))
+   // Um padrão compartilhado por barra evita recriar centenas de segmentos por leitura.
+   for(const [type,fill] of [['base','#293b53'],['bar',col]]){
+    const key=type+code
+    s+='<defs><pattern id="pat'+key+'" patternUnits="userSpaceOnUse" width="11.95" height="36">'+R(0,0,9.65,36,fill)+'</pattern></defs>'
+    s+=id(key,R(23.9,bar,type==='bar'?0:860,barH,'url(#pat'+key+')'))
+   }
+   const x=24+860*parseFloat(pct(k,r.limits[k]))/100
+   s+=R(x-2.25,bar-5,4.5,barH+10,'#fff',1,'#081320',.7)
+   s+=path('M'+(x-5)+' '+(bar+barH+8)+'h10l-5 -6Z','#fff',.5,'#fff')
+  }
+  if(c.incidents.length){
+   const y=height+41
+   s+=group(0,y-22,bell(dim),.88)+T(38,y,'Eventos e alertas',23,white,700,'start',-.4)
+   for(const [j,name] of ['INÍCIO','FIM','DURAÇÃO'].entries())s+=T([442,622,809][j],y,name,16.5,dim,700,'middle',1.35)
+   c.incidents.forEach((e,j)=>{s+=incident(e,i,height+62+j*79)})
+  }
+  return group(left+i*step,172,s)
+ }
+ let s=R(0,0,1920,1080,bg)+group(40,43,waves(mint))+T(94,54,'FM Sentinela',30,white,700,'start',-.8)
+ s+=R(322,25,1,37,border)+T(351,52,'Monitor de transmissão',26,white,700,'start',-.65)
+ s+=T(740,51,'JOINVILLE · SC',17,dim,700,'start',1.4)
+ const ready=box.ready&&box.ip
+ s+=M(1485,52,ready?'https://'+box.ip+':'+box.port:box.ip?box.ip+' · painel indisponível':'Aguardando endereço IP',22,ready?mint:'#ffc364',700,'end')
+ s+=pill(1510,25,154,ready?'ETHERNET':'SEM REDE',ready?mint:'#ffc364',ready?'#103a35':'#402f1b')
+ s+=R(1691,25,1,36,border)+id('tvclock',M(1880,54,'',31,white,700,'end'))
+ s+='<g id="tvheat"></g>'+channels.map(column).join('')
+ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="100%" height="100%">'+s+'</svg>'
+}
+
+function hdTemperatures(summary){
+ const sensors=summary?.sensors||[]
+ return ['CPU','DDR'].map((name,i)=>{
+  const s=sensors.find(z=>z.label===name),x=s?.current,t=s?.trips||{}
+  const limit=t.passive??t.hot??t.critical
+  const color=!Number.isFinite(x)?'#a7b9d1':x>=t.critical||x>=t.hot?'#ff6375':x>=t.passive?'#ffbf60':'#56e6c2'
+  const peak=s?.at?'Pico 24 h   '+degrees(s.peak)+' às '+heatClock(s.at):'Sem histórico'
+  const trip=!Number.isFinite(x)?'Sem leitura':limit?(t.passive?'Passivo ':t.hot?'Alto ':'Crítico ')+degrees(limit):'Sem limite'
+  return `<g transform="translate(${40+i*932} 97)" font-size="18" fill="#a7b9d1">
+   <rect width="908" height="59" rx="12" fill="#101d2e" stroke="#28394f"/>
+   <path d="M25 32V20a4 4 0 0 1 8 0v12a7 7 0 1 1-8 0Z M29 26v11" stroke="${color}" stroke-width="2.3" fill="none"/>
+   <text x="55" y="38" fill="#f3f8ff" font-size="22" font-weight="bold">${name}</text>
+   <text x="123" y="39" font-size="26" fill="${color}" font-weight="bold">${degrees(x)}</text>
+   <text x="263" y="37">${peak}</text>
+   <rect x="535" y="26" width="160" height="8" fill="#2b4057" rx="4"/>
+   <rect x="535" y="26" width="${Number.isFinite(x)?1.6*parseFloat(scaleHeat(x)):0}" height="8" fill="${color}" rx="4"/>
+   ${limit?'<rect x="'+(535+1.6*parseFloat(scaleHeat(limit)))+'" y="21" width="2" height="18" fill="white"/>':''}
+   <text x="886" y="37" text-anchor="end" font-size="17" font-weight="bold" fill="${color}">${trip}</text></g>`
+ }).join('')
+}
+
+function startHDMI(){
+ const screen=document.createElement('div')
+ screen.id='hdmi'
+ document.body.replaceChildren(screen)
+ const clock=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',timeStyle:'medium',hourCycle:'h23'})
+ let layout='',thermalStamp
+ const set=(id,value)=>{const node=$(id);if(node.textContent!==value)node.textContent=value}
+ function paint(data){
+  const {channels,box,rows}=data
+  if(currentVersion&&currentVersion!==box.version){location.reload();return}
+  currentVersion=box.version
+  const signature=JSON.stringify([box.ip,box.ready,box.port,rows,channels.map(c=>[
+   !!c.m,Object.values(c.below).some(Boolean),c.incidents.map(({seconds,...e})=>e)])])
+  if(signature!==layout){
+   screen.innerHTML=hdLayout(data)
+   layout=signature;thermalStamp=-1
+  }
+  if(thermalStamp!==box.thermal?.ts){
+   $('tvheat').innerHTML=hdTemperatures(box.thermal);thermalStamp=box.thermal?.ts
+  }
+  set('tvclock',clock.format(new Date()))
+  channels.forEach((c,i)=>{
+   const r=rows[i]
+   for(const k of keys){
+    const code=i+k,muted=k!=='rf'&&(c.below.rf||c.active.rf)
+    const value=muted||!c.m?null:c.m[k],unit=specs[k][3]
+    const note=!c.m?(c.error?'Sem leitura':'Aguardando SDR'):muted?'Leitura suspensa por RF baixa':
+      c.below[k]&&!c.active[k]?pretty(c.below[k])+' / '+r.delays[k]+' s abaixo do limite':
+      'Limite  '+r.limits[k]+' '+unit+'   ·   '+r.delays[k]+' s'
+    set('note'+code,note)
+    const level=value===null?'—':(value<specs[k][1]?'≤ '+specs[k][1]:pretty(value))+' '+unit
+    set('val'+code,level)
+    const node=$('bar'+code),w=String(value===null?0:Math.round(parseFloat(pct(k,value))*8.6))
+    if(node.getAttribute('width')!==w)node.setAttribute('width',w)
+   }
+   for(const e of c.incidents)set('elapsed'+i+e.key,hdDuration(e.seconds))
+  })
+ }
+ async function poll(){
+  try{
+   const response=await fetch('/state',{cache:'no-store',signal:AbortSignal.timeout(3000)})
+   if(!response.ok)throw Error()
+   paint(await response.json())
+  }catch(err){
+   layout=''
+   screen.textContent='FM Sentinela · Sem comunicação com o monitor. Reconectando…'
+  }finally{setTimeout(poll,500)}
+ }
+ poll()
+}
+
+if(display)startHDMI()
+else if(api){refresh();setInterval(refresh,500)}
 else{
  try{
   let stored=JSON.parse(localStorage.getItem('fm2'))

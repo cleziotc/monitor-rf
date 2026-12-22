@@ -1,7 +1,7 @@
 # Monitor RF • FM Sentinela
 
 **Monitor autônomo de recepção FM em Joinville, SC**
-Versão **0.3.0** · BTV B13 · Linux ARM64 · dois RTL-SDR Blog V3 · Ethernet · HDMI
+Versão **0.3.1** · BTV B13 · Linux ARM64 · dois RTL-SDR Blog V3 · Ethernet · HDMI
 
 O objetivo é responder a duas perguntas de operação. O sinal de cada emissora chega ao ponto de escuta? Há áudio mesmo quando a portadora continua presente? O equipamento acompanha simultaneamente as duas frequências pelo ar, registra alterações de estado e envia alertas e recuperações pelo Telegram. O painel também funciona sem internet.
 
@@ -26,6 +26,12 @@ O [GitHub Releases](https://github.com/cleziotc/monitor-rf/releases) distribui a
 - **Configurações** — ajuste nome, frequência, ganho manual ou AGC do sintonizador, correção em ppm e janela de RDS por canal. Confira RF, saturação, piso de ruído e RDS por bloco em tempo real. Mudar a sintonia reabre somente o receptor alterado.
 - **Telegram** — cadastre o bot em Configurações e use **Enviar teste** para conferir o destino. Um bot exclusivo responde ao proprietário no privado. Use `/status` ou `/ultimo` para consultar as últimas leituras dos dois canais. Os alertas ficam em fila local quando falta internet.
 - **Atualizações** — consulte as versões instalada, anterior e estável, as notas do GitHub e o histórico local. Instalação e reversão exigem confirmação. O monitor confere o SHA-256 do pacote e verifica o serviço após a troca.
+
+## Alertas no HDMI
+
+Cada emissora tem uma pilha independente de até cinco ocorrências. As falhas ativas ficam no topo, com sinalização vermelha piscante e duração individual. Uma recuperação deixa a linha verde por 2 minutos e branca por mais 15 minutos. Depois ela desaparece do HDMI. Os medidores aproveitam o espaço liberado. O histórico do navegador conserva os últimos 50 registros da sessão.
+
+Consulte o [guia da tela HDMI](docs/hdmi.md) para entender a prioridade das falhas, a suspensão de leituras e o comportamento após reinícios.
 
 ## O que cada alarme significa
 
@@ -80,4 +86,4 @@ O repositório contém o software e os serviços para Linux. Não é uma imagem 
 | [admin.html](admin.html) | Configurações dos receptores, Telegram e atualizações na LAN |
 | [deploy](deploy) | Serviços systemd e tela exclusiva |
 | [scripts](scripts) | Instalação, atualização, empacotamento e publicação |
-| [Notas da versão](docs/releases/v0.3.0.md) | Alterações e escopo da validação |
+| [Notas da versão](docs/releases/v0.3.1.md) | Alterações e escopo da validação |

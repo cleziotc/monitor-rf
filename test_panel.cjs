@@ -133,3 +133,4 @@ async function adminTest(path){
  console.log('Administração OK · DOM simulado · '+path)
 }
 adminTest('/configuracoes').then(()=>adminTest('/atualizacoes'))
+require('./test_display.cjs')
