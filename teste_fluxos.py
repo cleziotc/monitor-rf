@@ -24,18 +24,26 @@ except BrokenPipeError:
     os.environ['PATH']=str(d)+':'+os.environ['PATH']
     sent=[]
     m=monitor.Monitor(json.loads(Path('presets.json').read_text()),sent.append)
+    counts=[0,0]
     def run(c):
-        g=radio.stream(c.p)
+        listener=c.audio.subscribe()
+        g=radio.stream(c.p,c.audio)
         try:
             for i in range(41):
                 v=next(g)
                 with m.lock:
                     c.update(v)
+                packet=listener.get(timeout=2)
+                assert len(packet)==16000
+                counts[c.slot-1]+=1
         finally:
+            c.audio.unsubscribe(listener)
             g.close()
     threads=[threading.Thread(target=run,args=(c,)) for c in m.channels]
     for t in threads:t.start()
     for t in threads:t.join()
+    assert counts==[41,41], counts
+    print('Escuta simultânea OK · 41 blocos por canal')
     print(sent, m.command('/status'))
     assert len(sent)==1 and 'silêncio' in sent[0] and 'Classic Pan' in sent[0]
     assert m.channels[1].m['rf']>-20

@@ -59,7 +59,7 @@ class Settings(unittest.TestCase):
 
     def test_discard_previous_frequency(self):
         calls=[]
-        def stream(p):
+        def stream(p, audio):
             calls.append(p['mhz'])
             if len(calls)>1:
                 raise KeyboardInterrupt()

@@ -193,6 +193,7 @@ class Channel:
         self.p = p
         self.notify = notify
         self.generation = 0
+        self.audio = radio.AudioFeed()
         self.rds = deque(maxlen=12)
         self.m = None
         self.at = None
@@ -238,6 +239,7 @@ class Channel:
         self.notify(Notice('\n'.join(lines),graphic))
 
     def fault(self, text):
+        self.audio.stop()
         self.trace.append((time.monotonic(),{'sdr':0}))
         self.reset()
         self.m = None
@@ -339,6 +341,8 @@ class Monitor:
             for i,(c,p) in enumerate(zip(self.channels,new)):
                 if tune(p) != tune(c.p):
                     c.generation += 1
+                    c.audio.stop()
+                    c.audio = radio.AudioFeed()
                     changed.append(i+1)
                     c.at = c.m = c.error = None
                     c.active.clear()
@@ -532,9 +536,9 @@ def worker(monitor, i):
             time.sleep(radio.STEP)
     while True:
         with monitor.lock:
-            preset, generation = c.p, c.generation
+            preset, generation, audio = c.p, c.generation, c.audio
         try:
-            with contextlib.closing(radio.stream(preset)) as stream:
+            with contextlib.closing(radio.stream(preset, audio)) as stream:
                 for m in stream:
                     with monitor.lock:
                         if generation != c.generation:
@@ -1005,6 +1009,7 @@ def telegram(monitor, queue, token, owner, chat=None, controller=None, cfg=None)
 
 
 def handler(monitor, password, box=None, display=False):
+    can_listen = bool(not display and password and monitor.live)
     auth = 'Basic ' + base64.b64encode(('fm:'+password).encode()).decode()
     html = (ROOT/'painel.html').read_bytes().replace(b'data-api="off"', b'data-api="on"')
 
@@ -1042,10 +1047,38 @@ def handler(monitor, password, box=None, display=False):
                 return False
             return True
 
+        def listen(self, index):
+            if self.headers.get('X-FM-Panel') != '1':
+                return self.reply(403, b'{}')
+            with monitor.lock:
+                c = monitor.channels[index]
+                audio = c.audio
+                listener = audio.subscribe() if c.m and not c.error else None
+            if listener is None:
+                return self.reply(503, b'{}')
+            try:
+                self.request.settimeout(2)
+                self.close_connection = True
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/octet-stream')
+                self.send_header('Cache-Control', 'private, no-store, no-transform')
+                self.send_header('Cross-Origin-Resource-Policy', 'same-origin')
+                self.send_header('X-Content-Type-Options', 'nosniff')
+                self.send_header('Connection', 'close')
+                self.end_headers()
+                while (packet := listener.get(timeout=3)) is not None:
+                    self.wfile.write(packet)
+            except (OSError, queue.Empty):
+                pass
+            finally:
+                audio.unsubscribe(listener)
+
         def do_GET(self):
             if not self.allowed():
                 return
             route, _, query = self.path.partition('?')
+            if can_listen and self.path in ('/api/audio/1', '/api/audio/2'):
+                return self.listen(int(route[-1])-1)
             if not display and route in ('/api/series','/api/logs'):
                 archive = monitor.history
                 if not archive or not archive.readers.acquire(blocking=False):
@@ -1077,6 +1110,8 @@ def handler(monitor, password, box=None, display=False):
                 self.reply(200, json.dumps(box.thermal.history, separators=(',', ':')).encode())
             elif self.path == '/state':
                 data = monitor.state(display=display, web=not display)
+                if can_listen:
+                    data['can_listen'] = True
                 if box:
                     data['box'] = box.info(display)
                 data['indicator'] = appliance.panel_indicator(data)

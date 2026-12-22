@@ -113,3 +113,11 @@ sudo bash scripts/hdmi.sh disable
 - Validar o ganho e cada indicador contra receptor conhecido. Desconectar um SDR e confirmar que a outra rádio permanece ativa.
 - Simular 9 s e 10 s de áudio baixo em bancada, recuperação, falha de internet e entrega posterior pelo Telegram.
 - Verificar reinício, sessão de SSH e restauração. Rodar por 72 horas e registrar temperatura, perdas USB e uso de CPU e memória.
+
+## Escuta ao vivo pela rede
+
+No Monitor, abra o painel HTTPS com o usuário e a senha habituais. Use um navegador com Web Audio e leitura contínua de respostas HTTP. Toque no botão ao lado da emissora e comece com o volume baixo. O sinal é o recebido pela antena. O som pode chegar com um pequeno atraso em relação à leitura dos medidores. Em RF fraca a escuta pode conter ruído. Se o receptor estiver sem leitura, o botão fica desabilitado.
+
+Cada aba reproduz uma emissora por vez. O áudio mono é filtrado com deênfase de 75 µs e enviado como PCM de 16 bits a 32 kHz. Reserve cerca de 512 kbit/s por ouvinte, além dos cabeçalhos. Até quatro ouvintes por emissora compartilham a mesma conversão. Os blocos de áudio ficam somente em memória. Filas limitadas encerram conexões lentas para preservar a aquisição. O servidor local do HDMI não oferece essa rota.
+
+Após instalar, ouça cada canal, ajuste os volumes e alterne entre os dois. Confira que os horários das leituras de ambos continuam avançando e que a TV permanece sem som e sem botões. Para medir o atraso na instalação, compare o áudio com um rádio FM ao lado do equipamento.

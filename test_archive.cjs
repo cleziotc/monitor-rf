@@ -25,7 +25,7 @@ async function test(pathname){
   click(){clicked=this.download}
  }
  new Node().innerHTML=html.split('<script>')[0]
- const state={live:true,indicator:{label:'Ethernet OK - RF OK',level:'ok'},rows:JSON.parse(fs.readFileSync('presets.json')),box:{ready:true,version:'0.4.0',ip:'192.0.2.1',port:8443},
+ const state={live:true,can_listen:true,indicator:{label:'Ethernet OK - RF OK',level:'ok'},rows:JSON.parse(fs.readFileSync('presets.json')),box:{ready:true,version:'0.4.0',ip:'192.0.2.1',port:8443},
   channels:[0,1].map(()=>({m:{audio:-20,rf:-24,pilot:-20,rds:-34},active:{audio:'Alerta'},below:{},
    incidents:['active','recent','resolved'].map((state,i)=>({key:['audio','pilot','rf'][i],state,label:'L+R',since:'12:00:10',seconds:130}))}))}
  const common={stations:[[1,1,'<b>FM',88.3],[2,2,'Jovem Pan',91.1]],live:true}
@@ -47,7 +47,11 @@ async function test(pathname){
   assert.match(nodes.stack0.html,/<small>Duração<\/small><time/ )
   assert.equal(nodes.duration0audio.textContent,'00:02:10')
   assert.deepEqual(calls,['/state'])
+  assert.match(nodes.play0.title,/Ouvir Classic Pan/)
+  assert.equal(nodes.bar0.hidden,true)
+  await testAudio(ctx,nodes,state)
  }else{
+  assert.equal(nodes.play0,undefined)
   assert.equal(nodes.monitor.hidden,true)
   assert.notEqual(nodes.archiveStatus.className,'bad')
   if(pathname==='/logs'){
@@ -65,6 +69,66 @@ async function test(pathname){
  }
  console.log('Interface OK · '+pathname)
 }
+async function testAudio(ctx,nodes,state){
+ const contexts=[],requests=[]
+ const flush=()=>new Promise(done=>setImmediate(done))
+ ctx.AbortController=AbortController
+ ctx.window.AudioContext=class{
+  constructor(){contexts.push(this);this.currentTime=10;this.starts=[]}
+  createGain(){
+   this.gain={setTargetAtTime(value){this.value=value}}
+   return {gain:this.gain,connect(){}}
+  }
+  async resume(){}
+  async close(){this.closed=true}
+  createBuffer(ch,n,hz){
+   assert.equal(ch,1);assert.equal(hz,32000);assert.equal(n,8000)
+   const a=this.samples=new Float32Array(n)
+   return {getChannelData:()=>a,duration:n/hz}
+  }
+  createBufferSource(){return {connect(){},start:at=>this.starts.push(at)}}
+ }
+ ctx.fetch=async (url,opts)=>{
+  if(url==='/state')return {ok:true,json:async()=>state}
+  assert.equal(opts.headers['X-FM-Panel'],'1')
+  const r={url,signal:opts.signal}
+  requests.push(r)
+  return {ok:true,body:new ReadableStream({start(controller){
+   r.push=data=>controller.enqueue(data)
+   opts.signal.addEventListener('abort',()=>controller.error(Error()))
+  }})}
+ }
+ nodes.play0.onclick()
+ await flush()
+ const first=requests[0]
+ assert.equal(first.url,'/api/audio/1')
+ const bytes=new Uint8Array(32000)
+ bytes[16001]=192
+ first.push(bytes.slice(0,17))
+ first.push(bytes.slice(17))
+ await flush()
+ assert.deepEqual(contexts[0].starts,[10.8,11.05])
+ assert.equal(contexts[0].samples[0],-.5)
+ assert.equal(nodes.audioNote0.textContent,'Ao vivo · Mono')
+ nodes.volume0.value='23';nodes.volume0.oninput()
+ assert.equal(contexts[0].gain.value,.23)
+ nodes.play1.onclick()
+ await flush()
+ assert(first.signal.aborted&&contexts[0].closed)
+ assert.equal(nodes.bar0.hidden,true)
+ assert.equal(requests[1].url,'/api/audio/2')
+ assert.equal(contexts[1].gain.value,.4)
+ nodes.play1.onclick()
+ assert(requests[1].signal.aborted&&contexts[1].closed)
+ nodes.play0.onclick()
+ await flush()
+ assert.equal(contexts[2].gain.value,.23)
+ state.channels[0].m=null
+ await ctx.refresh()
+ assert(nodes.play0.disabled&&contexts[2].closed)
+ assert.equal(nodes.bar0.hidden,true)
+ console.log('Escuta OK · troca, volume, blocos fragmentados e perda do receptor')
+}
 test('/').then(()=>test('/analiticos')).then(()=>test('/logs')).catch(e=>{console.error(e);process.exitCode=1})
 
 // A imagem do Actions dispõe de Chrome. Exercita os gráficos e os filtros
@@ -76,14 +140,14 @@ function verifyChrome(){
  if(!chrome||process.getuid?.()===0)return
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'fm-web-'))
  try{
-  for(const [page,size] of [['/','1366,900'],['/analiticos','390,850'],['/logs','1280,720']]){
+  for(const [page,size] of [['/','1366,900'],['/','390,850'],['/analiticos','390,850'],['/logs','1280,720']]){
    const file=path.join(dir,'page.html')
    const mock=`<script>
     window.fetch=async url=>({ok:true,json:async()=>{
      const stations=[[1,1,'Classic Pan',88.3],[2,2,'Jovem Pan',91.1]]
      const rows=${fs.readFileSync('presets.json','utf8')}
      const incidents=['active','recent','resolved'].map((state,i)=>({key:['audio','rf','pilot'][i],state,label:'Falha',since:'10:10:10',seconds:10}))
-     if(url==='/state')return {live:true,indicator:{label:'Ethernet OK - RF OK',level:'ok'},rows,channels:rows.map(()=>({incidents,active:{audio:'Alerta'},below:{},m:{audio:-40,rf:-24,pilot:-25,rds:-37}}))}
+     if(url==='/state')return {live:true,can_listen:true,indicator:{label:'Ethernet OK - RF OK',level:'ok'},rows,channels:rows.map(()=>({incidents,active:{audio:'Alerta'},below:{},m:{audio:-40,rf:-24,pilot:-25,rds:-37}}))}
      if(url.startsWith('/api/logs'))return {live:true,stations,count:1,rows:[[1800000100,1,'rf','alert','RF baixa']]}
      return {live:true,stations,station:1,start:1800000000,end:1800003540,step:1,rows:[[0,...Array(7).fill([-40,-30,-20]).flat()]],heat:[['cpu',1,61000,63100,1800000080]]}
     }})
@@ -91,7 +155,7 @@ function verifyChrome(){
     setTimeout(()=>{
      const q=sel=>document.querySelectorAll(sel).length
      const route='${page}'
-     const ok=route==='/'?q('.inc.active')===2&&q('.inc')===6&&document.getElementById('archive').hidden:
+     const ok=route==='/'?q('.listen:enabled')===2&&q('.inc.active')===2&&q('.inc')===6&&document.getElementById('archive').hidden:
        route==='/logs'?q('#records .logrow')===1&&q('#station option')===3:
        q('canvas')===8&&document.querySelector('canvas').width>100&&q('#station option')===2
      document.body.dataset.result=String(ok&&!document.body.dataset.problem&&document.documentElement.scrollWidth<=innerWidth+1)

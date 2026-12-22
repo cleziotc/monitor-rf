@@ -1,7 +1,7 @@
 # Monitor RF • FM Sentinela
 
 **Monitor autônomo de recepção FM**
-Versão **0.4.3** · BTV B13 · Linux ARM64 · dois receptores dedicados · Ethernet · HDMI
+Versão **0.4.4** · BTV B13 · Linux ARM64 · dois receptores dedicados · Ethernet · HDMI
 
 O objetivo é responder a duas perguntas de operação. O sinal de cada emissora chega ao ponto de escuta? Há áudio mesmo quando a portadora continua presente? O equipamento acompanha simultaneamente as duas frequências pelo ar, registra alterações de estado e envia alertas e recuperações pelo Telegram. O painel também funciona sem internet.
 
@@ -24,6 +24,7 @@ O cabeçalho exibe **Ethernet OK - RF OK** quando o painel de rede está dispon�
 
 - **HDMI** — o Linux dedicado inicia direto no painel, em tela cheia e apenas para leitura. O cabeçalho informa a URL com o IPv4 obtido pela Ethernet. Se faltar cabo ou DHCP, a tela informa que aguarda um endereço. A aquisição e o painel local usam processos independentes do acesso pela LAN.
 - **Painel na rede** — abra o endereço HTTPS exibido na TV pelo celular ou computador. Cada medidor possui um controle deslizante de nível mínimo e um tempo de disparo de 1 a 300 segundos. Os ajustes são independentes por emissora e sobrevivem a reinicializações.
+- **Escuta ao vivo** — no navegador, toque em ▶ ao lado do nome da emissora para ouvir o sinal recebido pela antena. Ajuste o volume de cada canal na aba. Toque em ■ para parar ou em ▶ na outra emissora para trocar. A escuta usa a captura existente, sem alterar ganho, sintonia, medições ou limites. O HDMI continua sem reprodução e sem controles.
 - **[Dados analíticos](docs/historico.md)** — gráficos de áudio, RF, piloto e RDS, diagnósticos por emissora e temperatura do sistema. Consulte até 90 dias e exporte o período em CSV. A TV mantém temperatura e pico de 24 horas.
 - **[Logs](docs/historico.md)** — alertas, falhas e normalizações por emissora, com filtros, classificação e até 90 dias de histórico persistente.
 - **Configurações** — ajuste nome, frequência, ganho manual ou AGC do sintonizador, correção em ppm e janela de RDS por canal. Confira RF, saturação, piso de ruído e RDS por bloco em tempo real. Mudar a sintonia reabre somente o receptor alterado.
@@ -89,4 +90,4 @@ O repositório contém o software e os serviços para Linux. Não é uma imagem 
 | [admin.html](admin.html) | Configurações dos receptores, Telegram e atualizações na LAN |
 | [deploy](deploy) | Serviços systemd e tela exclusiva |
 | [scripts](scripts) | Instalação, atualização, empacotamento e publicação |
-| [Notas da versão](docs/releases/v0.4.3.md) | Alterações e escopo da validação |
+| [Notas da versão](docs/releases/v0.4.4.md) | Alterações e escopo da validação |
