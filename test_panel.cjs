@@ -69,6 +69,8 @@ async function adminTest(path){
   add(e){this.append(e)}
   append(e){this.children.push(e)}
   get childElementCount(){return this.children.length}
+  replaceChildren(){this.children=[]}
+  focus(){}
  }
  new Node().innerHTML=template.split('<script>')[0]
  const doc={getElementById:id=>registry[id],createElement:()=>new Node()}
@@ -77,7 +79,7 @@ async function adminTest(path){
  const state={indicator:{label:'Ethernet OK - RF indisponível',level:'bad'},rows,box:{ready:true,version:'0.3.0-alpha.3'},channels:[{m:{rf:-24,rds:-38,rds_raw:-120,rds_floor:-55,clip:0},at:'agora'},{error:'USB'}]}
  const bot={enabled:true,owner:'123',chat:'123',configured:true}
  const u={version:state.box.version,latest:'v0.3.0',previous:'0.3.0-alpha.2',notes:'<img src=x>',available:true,history:[{ts:10,message:'OK',version:'X'}]}
- const replies={'/state':state,'/settings':{rows,gains:[14.4,16.6],windows:[.25,1],bot},'/receivers':{retuned:[1]},'/telegram':bot,'/updates':u}
+ const replies={'/state':state,'/settings':{rows,gains:[14.4,16.6],windows:[.25,1],bot,viewers:[]},'/receivers':{retuned:[1]},'/telegram':bot,'/updates':u}
  const ctx={location:{pathname:path},document:doc,AbortSignal,window:{addEventListener(){}},Option:class{},
   setTimeout(){},clearTimeout(){},confirm:()=>true,fetch:async(url,opts)=>{
    if(opts.body){assert.equal(opts.headers['X-FM-Panel'],'1');calls.push([url,JSON.parse(opts.body)])}
@@ -119,6 +121,27 @@ async function adminTest(path){
   assert.equal(ui.dailyEnabled.checked,true)
   assert.equal(ui.dailyTime.value,'17:45')
   await ui.testBot.onclick();assert.equal(calls[2][0],'/telegram/test')
+  const submit=()=>ui.accessForm.onsubmit({preventDefault(){}})
+  assert.equal(ui.access.hidden,false)
+  replies['/viewers']={viewers:['plantao']}
+  ui.viewerName.value='plantao'
+  ui.viewerPassword.value='4'
+  ui.reveal.onclick()
+  await submit()
+  assert.deepEqual(calls[3],['/viewers',{action:'create',name:'plantao',password:'4'}])
+  assert.equal(ui.viewerPassword.value,'')
+  assert.equal(ui.viewerPassword.type,'password')
+  assert.equal(ui.accessCount.textContent,'1 conta')
+  ui.viewerList.children[0].children[1].onclick()
+  assert(ui.viewerName.readOnly)
+  ui.viewerPassword.value='rádio: a'
+  await submit()
+  assert.deepEqual(calls[4],['/viewers',{action:'reset',name:'plantao',password:'rádio: a'}])
+  replies['/viewers']={viewers:[]}
+  await ui.viewerList.children[0].children[2].onclick()
+  assert.deepEqual(calls[5],['/viewers',{action:'remove',name:'plantao'}])
+  assert.equal(ui.viewerList.children.length,0)
+  assert.equal(ui.viewerName.readOnly,false)
  }else{
   assert.equal(ui.notes.textContent,u.notes);assert.equal(ui.history.children.length,1)
   assert.equal(ui.install.disabled,false);assert.equal(ui.rollback.disabled,false)
@@ -153,7 +176,8 @@ function scheduleChrome(){
    let submission
    window.fetch=async(url,opts)=>({ok:true,json:async()=>{
     if(url==='/state')return {box:{ready:true,version:'0.4.3'},indicator:{label:'Ethernet OK - RF OK',level:'ok'},rows:initialRows,channels:[{},{}]}
-    if(url==='/settings')return {rows:initialRows,bot:savedBot,gains:[14.4],windows:[1]}
+    if(url==='/settings')return {rows:initialRows,bot:savedBot,gains:[14.4],windows:[1],viewers:['teste']}
+    if(url==='/viewers')return {viewers:['teste',JSON.parse(opts.body).name]}
     submission=JSON.parse(opts.body)
     return {...savedBot,daily_enabled:submission.daily_enabled,daily_time:submission.daily_time}
    }})
@@ -165,10 +189,15 @@ function scheduleChrome(){
     el('dailyTime').value='17:45'
     el('dailyTime').dispatchEvent(new Event('input',{bubbles:true}))
     el('botForm').requestSubmit()
+    el('viewerName').value='plantao'
+    el('viewerPassword').value='1'
+    el('accessForm').requestSubmit()
     setTimeout(()=>{
      const ok=submission?.daily_enabled&&submission.daily_time==='17:45'&&submission.token===''
       &&el('dailyEnabled').checked&&el('dailyTime').value==='17:45'&&el('botMsg').textContent.includes('17:45')
       &&el('dailyTime').getBoundingClientRect().right<=innerWidth
+      &&el('viewerPassword').value===''&&el('viewerList').children.length===2
+      &&el('saveViewer').getBoundingClientRect().right<=innerWidth&&el('saveViewer').offsetWidth>0
      document.body.dataset.scheduled=String(ok)
     },100)
    },150)
@@ -179,7 +208,7 @@ function scheduleChrome(){
    const out=execFileSync(chrome,['--headless','--disable-gpu','--no-first-run','--user-data-dir='+dir+'/profile',
     '--window-size='+size,'--virtual-time-budget=700','--dump-dom','file://'+file],{encoding:'utf8',timeout:30000,stdio:['ignore','pipe','pipe']})
    assert(out.includes('data-scheduled="true"'),size+' '+out.match(/id="botMsg"[^>]*>[^<]*/)?.[0]+' '+out.match(/id="fatal"[^>]*>[^<]*/)?.[0])
-   console.log('Chrome OK · agendamento · '+size)
+   console.log('Chrome OK · usuários e agendamento · '+size)
   }
  }finally{fs.rmSync(dir,{recursive:true,force:true})}
 }

@@ -90,6 +90,11 @@ main nav a{padding:11px 0 12px}
 .audioBar input{accent-color:var(--color);width:clamp(80px,10vw,135px);height:26px;margin:0;cursor:pointer}
 .audioBar output{min-width:4ch;text-align:right;font-variant-numeric:tabular-nums}
 @media(max-width:390px){.tuning .freq{font-size:17px}.tuning .station{gap:5px}.tuning h2{font-size:17px}}
+html[data-viewer=on] #configLink,html[data-viewer=on] #updatesLink,html[data-viewer=on] .savebar{display:none}
+html[data-viewer=on] .set{margin-top:9px}
+html[data-viewer=on] .set strong{font-weight:600;color:#d2dfed}
+html[data-viewer=on] #homeLink:after{content:'Consulta';display:inline-block;font-size:10px;font-weight:700;letter-spacing:.4px;padding:2px 7px;margin-left:8px;border-radius:5px;background:#1a3040;color:#98caff}
+@media(max-width:530px){html[data-viewer=on] #homeLink:after{display:none}html[data-viewer=on] #lead:after{content:' · Só leitura'}}
 </style></head>
 <body><main>
 <header class="mast">
@@ -138,6 +143,7 @@ main nav a{padding:11px 0 12px}
 const api=document.documentElement.dataset.api==='on'
 const $=id=>document.getElementById(id)
 const display=document.documentElement.dataset.display==='on'
+const readOnly=api&&!display&&document.documentElement.dataset.viewer==='on'
 let currentVersion
 let heat=null
 const subpage=api&&!display&&['/analiticos','/logs'].includes(location.pathname)
@@ -191,12 +197,14 @@ const pct=(k,x)=>Math.max(0,Math.min(100,100*(x-specs[k][1])/(specs[k][2]-specs[
 function info(t,c='muted'){$('msg').textContent=t;$('msg').className=c}
 function fillInputs(){
  rows.forEach((r,i)=>keys.forEach(k=>{
-  $(i+k+'limit').value=r.limits[k];$(i+k+'time').value=r.delays[k];mark(i,k)
+  if(readOnly)$(i+k+'delay').textContent=r.delays[k]+' s'
+  else{$(i+k+'limit').value=r.limits[k];$(i+k+'time').value=r.delays[k]}
+  mark(i,k)
  }))
  dirty=false
 }
 function mark(i,k){
- const s=i+k, x=+$(s+'limit').value
+ const s=i+k, x=readOnly?rows[i].limits[k]:+$(s+'limit').value
  $(s+'out').textContent=x+' '+specs[k][3]
  $(s+'mark').style.left='calc('+pct(k,x)+' - 1px)'
 }
@@ -311,9 +319,10 @@ function build(){
  ${keys.map(k=>{let s=i+k,[n,min,max,u]=specs[k];return `<div class="metric">
  <div class="row"><b>${n}</b><span class="notice" id="${s}note"></span><span class="value" id="${s}value">—</span></div>
  <div class="meter" id="${s}meter"><div class="fill" id="${s}fill"></div><div class="mark" id="${s}mark"></div></div>
+ ${readOnly?`<div class="row set"><span>Limite &nbsp;<output id="${s}out"></output></span><span>Disparar após <strong id="${s}delay"></strong></span></div>`:`
  <input aria-label="${escapeHTML(r.name)} · Limite de ${n} em ${u}" type="range" class="range" min="${min}" max="${max}" step="1" id="${s}limit">
- <div class="row set"><span>Limite &nbsp;<output id="${s}out"></output></span><label>Disparar após <input aria-label="${escapeHTML(r.name)} · Tempo de ${n}" type="number" min="1" max="300" step="1" required inputmode="numeric" id="${s}time"> s</label></div></div>`}).join('')}<div class="stack" id="stack${i}"></div></section>`).join('')
- rows.forEach((r,i)=>keys.forEach(k=>{
+ <div class="row set"><span>Limite &nbsp;<output id="${s}out"></output></span><label>Disparar após <input aria-label="${escapeHTML(r.name)} · Tempo de ${n}" type="number" min="1" max="300" step="1" required inputmode="numeric" id="${s}time"> s</label></div>`}</div>`}).join('')}<div class="stack" id="stack${i}"></div></section>`).join('')
+ if(!readOnly)rows.forEach((r,i)=>keys.forEach(k=>{
   for(let suffix of ['limit','time'])$(i+k+suffix).oninput=()=>{mark(i,k);dirty=true;info('Alterações pendentes. Salve para aplicar.','warn')}
  }))
  if(canListen)rows.forEach((_,i)=>setupAudio(i))
@@ -399,6 +408,7 @@ async function refresh(){
   const res=await fetch('/state',{cache:'no-store',signal:AbortSignal.timeout(3000)})
   if(!res.ok)throw Error()
   const data=await res.json();boxInfo(data.box)
+  if(Boolean(data.read_only)!==readOnly){stopListening();location.reload();return}
   connected=true
   $('mode').textContent=data.indicator.label
   $('mode').className='badge '+data.indicator.level
@@ -423,6 +433,7 @@ async function refresh(){
 }
 $('cancel').onclick=()=>{if(built){fillInputs();info('Valores salvos restaurados.')}}
 $('save').onclick=async()=>{
+ if(readOnly)return
  if(!built||(api&&!connected))return info('Sem conexão com o monitor.','bad')
  let next=clone(rows)
  for(let i of [0,1])for(let k of keys){

@@ -121,3 +121,23 @@ No Monitor, abra o painel HTTPS com o usuário e a senha habituais. Use um naveg
 Cada aba reproduz uma emissora por vez. O áudio mono é filtrado com deênfase de 75 µs e enviado como PCM de 16 bits a 32 kHz. Reserve cerca de 512 kbit/s por ouvinte, além dos cabeçalhos. Até quatro ouvintes por emissora compartilham a mesma conversão. Os blocos de áudio ficam somente em memória. Filas limitadas encerram conexões lentas para preservar a aquisição. O servidor local do HDMI não oferece essa rota.
 
 Após instalar, ouça cada canal, ajuste os volumes e alterne entre os dois. Confira que os horários das leituras de ambos continuam avançando e que a TV permanece sem som e sem botões. Para medir o atraso na instalação, compare o áudio com um rádio FM ao lado do equipamento.
+
+## Usuários de consulta
+
+1. Entre no painel HTTPS com o usuário administrador `fm` e a senha que já utiliza.
+2. Em **Configurações → Usuários de consulta**, digite um nome e a senha escolhida. Clique em **Cadastrar usuário**. O cadastro entra em vigor imediatamente.
+3. Abra o endereço do painel em uma janela privativa ou em outro perfil de navegador e entre com a nova conta. No computador da equipe, mantenha apenas o login de consulta. O navegador pode reutilizar a autenticação de outras abas abertas no mesmo perfil.
+
+Use até 48 caracteres no nome, incluindo letras, números, ponto, hífen ou sublinhado. O nome `fm` é reservado. A senha deve ser preenchida e não há regras de complexidade. Prefira uma frase fácil de lembrar, exclusiva da conta. A opção **Mostrar** revela apenas a senha que está sendo digitada.
+
+| Função | Consulta | Administrador fm |
+| --- | --- | --- |
+| Monitor, limites visíveis, eventos e escuta ao vivo | Sim | Sim |
+| Gráficos, logs, filtros e exportação CSV | Sim | Sim |
+| Editar limites e tempos de disparo | Não | Sim |
+| Ajustar receptores, Telegram e contas | Não | Sim |
+| Consultar, instalar ou reverter atualizações | Não | Sim |
+
+Para substituir uma senha, clique em **Trocar senha**, digite a nova e salve. Para remover uma conta, clique em **Excluir** e confirme. A mudança invalida as credenciais anteriores e encerra o envio de áudio daquela conta. As outras contas continuam funcionando.
+
+A instalação dedicada guarda os registros de consulta em `/var/lib/monitor-rf/local.viewers.json` com permissão 0600. Cada senha usa PBKDF2-HMAC-SHA256 com sal aleatório próprio e 600 mil iterações. O painel mostra apenas os nomes. Após tentativas incorretas repetidas, aguarde 30 segundos antes de tentar novamente. A conta administrativa permanece em `/etc/monitor-rf/monitor.env`. Ao voltar para uma versão anterior à 0.4.5, os acessos de consulta deixam de funcionar até reinstalar uma versão compatível. O arquivo de contas permanece no equipamento.

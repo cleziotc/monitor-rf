@@ -6,6 +6,7 @@ from collections import deque
 import contextlib
 import tempfile
 import datetime as dt
+import hashlib
 import hmac
 import html
 import queue
@@ -312,12 +313,135 @@ class Channel:
         return dict(m=self.m, at=self.at, error=self.error, active=self.active, below=self.below)
 
 
+class Viewers:
+    """Contas de consulta locais. A conta fm continua fora deste cadastro."""
+    def __init__(self, path):
+        self.path = path
+        self.lock = threading.Lock()
+        self.work = threading.BoundedSemaphore(2)
+        self.key = secrets.token_bytes(32)
+        self.cache = {}
+        self.failures = {}
+        self.users = {}
+        self.available = True
+        try:
+            data = json.loads(path.read_text(encoding='utf8'))
+            if not isinstance(data, dict):
+                raise ValueError()
+            for name, row in data.items():
+                if (not self.valid_name(name) or not isinstance(row, dict)
+                        or not re.fullmatch('[a-f0-9]{32}', row.get('salt', ''))
+                        or not re.fullmatch('[a-f0-9]{64}', row.get('hash', ''))):
+                    raise ValueError()
+            self.users = data
+        except FileNotFoundError:
+            pass
+        except (OSError, ValueError, TypeError, RecursionError):
+            self.available = False
+            print('Cadastro de consulta indisponível. Verifique o arquivo de usuários.', flush=True)
+
+    @staticmethod
+    def valid_name(name):
+        return (isinstance(name, str) and name.casefold() != 'fm'
+                and bool(re.fullmatch(r'[\w.-]{1,48}', name)))
+
+    @staticmethod
+    def derive(secret, salt):
+        return hashlib.pbkdf2_hmac('sha256', secret, bytes.fromhex(salt), 600_000).hex()
+
+    def names(self):
+        with self.lock:
+            return sorted(self.users, key=str.casefold) if self.available else None
+
+    def change(self, data):
+        if not self.available:
+            raise ValueError('Cadastro de usuários indisponível.')
+        if not isinstance(data, dict) or not self.valid_name(data.get('name')):
+            raise ValueError('Use letras, números, ponto, hífen ou sublinhado. O nome fm é reservado.')
+        op, name = data.get('action'), data['name']
+        if op == 'remove' and set(data) == {'action', 'name'}:
+            row = None
+        elif op in ('create', 'reset') and set(data) == {'action', 'name', 'password'}:
+            secret = data['password']
+            if not isinstance(secret, str) or not secret or any(ch in secret for ch in '\r\n\0'):
+                raise ValueError('Informe a senha.')
+            salt = secrets.token_hex(16)
+            with self.work:
+                row = dict(salt=salt, hash=self.derive(secret.encode(), salt))
+        else:
+            raise ValueError('Dados de usuário inválidos.')
+        with self.lock:
+            if op == 'create':
+                if any(s.casefold() == name.casefold() for s in self.users):
+                    raise ValueError('Este usuário já existe. Use Trocar senha.')
+            elif name not in self.users:
+                raise ValueError('Usuário não encontrado. Recarregue a página.')
+            updated = self.users.copy()
+            if row is None:
+                del updated[name]
+            else:
+                updated[name] = row
+            write_json(self.path, updated)
+            self.users = updated
+            self.cache.pop(name, None)
+            return sorted(updated, key=str.casefold)
+
+    def current(self, session):
+        name, row = session
+        with self.lock:
+            return self.users.get(name) is row
+
+    def authenticate(self, header, address):
+        if not header.startswith('Basic '):
+            return None
+        try:
+            raw = base64.b64decode(header[6:], validate=True)
+            user, _, secret = raw.partition(b':')
+            name = user.decode()
+        except ValueError:
+            return None
+        if not secret or not self.valid_name(name):
+            return None
+        # O painel consulta o estado a cada 500 ms. Reutilizar somente acertos
+        # na memória deste processo, sem reter a senha ou o cabeçalho Basic.
+        token = hmac.digest(self.key, raw, 'sha256')
+        with self.lock:
+            row = self.users.get(name)
+            if not row:
+                return None
+            if hmac.compare_digest(token, self.cache.get(name, b'')):
+                return name, row
+            now = time.monotonic()
+            attempts, end = self.failures.get(address, (0, 0))
+            if attempts >= 6 and now < end:
+                return None
+            if not self.work.acquire(blocking=False):
+                return None
+        try:
+            good = hmac.compare_digest(self.derive(secret, row['salt']), row['hash'])
+        finally:
+            self.work.release()
+        with self.lock:
+            if self.users.get(name) is not row:
+                return None
+            if good:
+                self.cache[name] = token
+                self.failures.pop(address, None)
+                return name, row
+            now = time.monotonic()
+            self.failures = {ip:v for ip,v in self.failures.items() if v[1] > now}
+            attempts, end = self.failures.get(address, (0, now+30))
+            self.failures[address] = attempts+1, end
+            return None
+
+
 class Monitor:
     def __init__(self, rows, emit, live=False, config=None, history=None):
         self.history = history
         self.lock = threading.RLock()
         self.log = []
         self.config = config
+        self.viewers = Viewers(config.with_suffix(".viewers.json")) if config else None
         self.live = live
         self.emit = emit
         self.bot = None
@@ -1010,12 +1134,14 @@ def telegram(monitor, queue, token, owner, chat=None, controller=None, cfg=None)
 
 def handler(monitor, password, box=None, display=False):
     can_listen = bool(not display and password and monitor.live)
+    viewers = monitor.viewers if password and not display else None
     auth = 'Basic ' + base64.b64encode(('fm:'+password).encode()).decode()
     html = (ROOT/'painel.html').read_bytes().replace(b'data-api="off"', b'data-api="on"')
 
     if display:
         html = html.replace(b'data-display="off"', b'data-display="on"')
 
+    readonly = html.replace(b'data-display="off"', b'data-display="off" data-viewer="on"')
     admin = (ROOT/'admin.html').read_bytes() if not display else None
 
     class Panel(BaseHTTPRequestHandler):
@@ -1030,7 +1156,7 @@ def handler(monitor, password, box=None, display=False):
         def reply(self, code, body, mime='application/json'):
             self.send_response(code)
             if code == 401:
-                self.send_header('WWW-Authenticate','Basic realm="FM Sentinela"')
+                self.send_header('WWW-Authenticate','Basic realm="FM Sentinela", charset="UTF-8"')
             self.send_header('Content-Type', mime+'; charset=utf-8')
             self.send_header('Content-Length', str(len(body)))
             self.send_header('X-Frame-Options', 'DENY')
@@ -1042,7 +1168,13 @@ def handler(monitor, password, box=None, display=False):
             self.wfile.write(body)
 
         def allowed(self):
-            if password and not hmac.compare_digest(self.headers.get('Authorization','').encode(), auth.encode()):
+            self.viewer = None
+            header = self.headers.get('Authorization','')
+            if not password or hmac.compare_digest(header.encode(), auth.encode()):
+                return True
+            if viewers:
+                self.viewer = viewers.authenticate(header, self.client_address[0])
+            if not self.viewer:
                 self.reply(401,b'{}')
                 return False
             return True
@@ -1067,6 +1199,8 @@ def handler(monitor, password, box=None, display=False):
                 self.send_header('Connection', 'close')
                 self.end_headers()
                 while (packet := listener.get(timeout=3)) is not None:
+                    if self.viewer and not viewers.current(self.viewer):
+                        break
                     self.wfile.write(packet)
             except (OSError, queue.Empty):
                 pass
@@ -1077,6 +1211,9 @@ def handler(monitor, password, box=None, display=False):
             if not self.allowed():
                 return
             route, _, query = self.path.partition('?')
+            if self.viewer and route not in ('/', '/state', '/analiticos', '/logs', '/thermal',
+                                             '/api/series', '/api/logs', '/api/audio/1', '/api/audio/2'):
+                return self.reply(403, 'Acesso exclusivo do administrador.'.encode(), 'text/plain')
             if can_listen and self.path in ('/api/audio/1', '/api/audio/2'):
                 return self.listen(int(route[-1])-1)
             if not display and route in ('/api/series','/api/logs'):
@@ -1096,12 +1233,13 @@ def handler(monitor, password, box=None, display=False):
                     archive.readers.release()
                 return self.reply(200, encoded)
             if self.path == '/' or (not display and self.path in ('/analiticos','/logs')):
-                self.reply(200, html, 'text/html')
+                self.reply(200, readonly if self.viewer else html, 'text/html')
             elif not display and self.path in ('/configuracoes','/atualizacoes'):
                 self.reply(200, admin, 'text/html')
             elif not display and self.path == '/settings':
                 state = monitor.state()
                 data = dict(rows=state['rows'], gains=radio.GAINS, windows=radio.WINDOWS,
+                            viewers=viewers.names() if viewers else None,
                             bot=monitor.bot.public() if monitor.bot else None)
                 self.reply(200, json.dumps(data).encode())
             elif not display and box and self.path == '/updates':
@@ -1110,6 +1248,8 @@ def handler(monitor, password, box=None, display=False):
                 self.reply(200, json.dumps(box.thermal.history, separators=(',', ':')).encode())
             elif self.path == '/state':
                 data = monitor.state(display=display, web=not display)
+                if not display:
+                    data['read_only'] = bool(self.viewer)
                 if can_listen:
                     data['can_listen'] = True
                 if box:
@@ -1122,7 +1262,7 @@ def handler(monitor, password, box=None, display=False):
         def do_POST(self):
             if not self.allowed():
                 return
-            if display or self.headers.get('X-FM-Panel') != '1':
+            if display or self.viewer or self.headers.get('X-FM-Panel') != '1':
                 return self.reply(403,b'{}')
             if box and self.path.startswith('/update/'):
                 try:
@@ -1132,7 +1272,9 @@ def handler(monitor, password, box=None, display=False):
                 except OSError:
                     return self.reply(409,b'{}')
                 return self.reply(202,b'{}')
-            if self.path not in ('/limits','/receivers','/telegram','/telegram/test'):
+            if self.path == '/viewers' and not viewers:
+                return self.reply(403,b'{}')
+            if self.path not in ('/limits','/receivers','/telegram','/telegram/test','/viewers'):
                 return self.reply(403,b'{}')
             try:
                 n = int(self.headers.get('Content-Length',0))
@@ -1140,7 +1282,9 @@ def handler(monitor, password, box=None, display=False):
                     raise ValueError()
                 data = json.loads(self.rfile.read(n))
                 result = {}
-                if self.path == '/limits':
+                if self.path == '/viewers':
+                    result['viewers'] = viewers.change(data)
+                elif self.path == '/limits':
                     monitor.save(data)
                 elif self.path == '/receivers':
                     result['retuned'] = monitor.receivers(data)

@@ -52,6 +52,19 @@ main nav{display:flex;flex-wrap:wrap;gap:0 26px;margin:0 -1px;border-bottom:1px 
 main nav a{padding:11px 0 12px}
 @media(max-width:735px){.network #lan{display:none}main nav{gap:0 15px;font-size:13px}.signature{font-size:18px}.network{gap:6px}}
 @media(max-width:530px){.network #version{display:none}.network #mode{font-size:10px}.signature{gap:7px}.signature svg{width:33px}.mast{gap:5px}main nav{display:grid;grid-template-columns:repeat(6,1fr);gap:0}main nav a{text-align:center;grid-column:span 2;padding:8px 0;font-size:12px}main nav a:nth-child(n+4){grid-column:span 3}}
+#access .fields{margin-top:16px}
+.secretField{display:flex;align-items:stretch;margin-top:5px}
+.secretField input{margin:0;border-radius:8px 0 0 8px}
+.secretField button{border-radius:0 8px 8px 0;border-left:0;color:#bccee2}
+#viewerName:read-only{color:var(--blue);background:#132335}
+#viewerList:not(:empty){margin-top:18px}
+.account{display:flex;align-items:center;gap:8px;padding:12px 0;border-top:1px solid var(--line)}
+.account:last-child{padding-bottom:0}
+.account b{margin-right:auto;overflow-wrap:anywhere}
+.account button{font-size:13px;padding:8px 12px}
+.account button:last-child{color:#ff9ba4;background:none;border-color:#614051}
+#accessMsg{overflow-wrap:anywhere}
+@media(max-width:600px){#access .fields{grid-template-columns:1fr}.account{flex-wrap:wrap}.account b{flex-basis:100%}#saveViewer{flex:1}}
 </style></head>
 <body><main>
 <header class="mast">
@@ -90,6 +103,20 @@ main nav a{padding:11px 0 12px}
 </div>
 <div class="actions"><span id="botMsg" role="status"></span><button type="button" id="testBot" disabled>Enviar teste</button><button class="primary">Salvar Telegram</button></div>
 </fieldset></form></section>
+<section id="access" hidden>
+ <div class="row"><h2>Usuários de consulta</h2><span class="badge" id="accessCount"></span></div>
+ <p>Esses usuários podem ouvir as emissoras, consultar o monitor, os gráficos e os logs e baixar CSV. Somente o administrador <b>fm</b> pode alterar limites, configurar o sistema e instalar versões.</p>
+ <form id="accessForm" autocomplete="off">
+  <fieldset id="accessFields">
+   <div class="fields">
+    <label>Usuário<input required id="viewerName" maxlength="48" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="Ex. plantao"></label>
+    <div><label for="viewerPassword" id="passwordLabel">Senha</label><span class="secretField"><input required type="password" autocomplete="new-password" id="viewerPassword" spellcheck="false"><button type="button" id="reveal" aria-controls="viewerPassword" aria-pressed="false">Mostrar</button></span></div>
+   </div>
+   <div class="actions"><span id="accessMsg" role="status"></span><button id="cancelReset" type="button" hidden>Cancelar</button><button id="saveViewer" class="primary">Cadastrar usuário</button></div>
+   <div id="viewerList"></div>
+  </fieldset>
+ </form>
+</section>
 </div>
 <div id="updates" hidden>
 <h1>Atualizações</h1>
@@ -187,9 +214,79 @@ function fillBot(data){
  report('botMsg',bot.message||'')
  dirtyBot=false
 }
+function initAccess(names){
+ if(names===undefined)return
+ $('access').hidden=false
+ const name=$('viewerName'),secret=$('viewerPassword'),list=$('viewerList')
+ if(names===null){
+  $('accessFields').disabled=true
+  return report('accessMsg','Cadastro de usuários indisponível neste equipamento.',true)
+ }
+ let editing=''
+ function reveal(show){
+  secret.type=show?'text':'password'
+  txt('reveal',show?'Ocultar':'Mostrar')
+  $('reveal').setAttribute('aria-pressed',String(show))
+ }
+ function edit(user=''){
+  editing=user
+  name.value=user
+  name.readOnly=!!user
+  secret.value=''
+  reveal(false)
+  txt('passwordLabel',user?'Nova senha':'Senha')
+  txt('saveViewer',user?'Salvar nova senha':'Cadastrar usuário')
+  $('cancelReset').hidden=!user
+  report('accessMsg','')
+ }
+ function render(users){
+  list.replaceChildren()
+  txt('accessCount',users.length===1?'1 conta':users.length+' contas')
+  for(const user of users){
+   const row=document.createElement('div'),label=document.createElement('b')
+   row.className='account'
+   label.textContent=user
+   row.append(label)
+   for(const action of ['reset','remove']){
+    const b=document.createElement('button')
+    b.type='button'
+    b.textContent=action==='reset'?'Trocar senha':'Excluir'
+    b.setAttribute('aria-label',b.textContent+' · '+user)
+    b.onclick=()=>{
+     if(action==='reset'){edit(user);secret.focus()}
+     else if(confirm('Excluir o acesso de '+user+'? A escuta desse usuário será encerrada.'))return save({action,name:user})
+    }
+    row.append(b)
+   }
+   list.append(row)
+  }
+ }
+ async function save(body){
+  const fields=$('accessFields')
+  if(fields.disabled)return
+  fields.disabled=true
+  reveal(false)
+  report('accessMsg','Salvando…')
+  try{
+   const result=await request('/viewers',body)
+   render(result.viewers)
+   if(body.action!=='remove'||editing===body.name)edit()
+   const action={create:'Acesso criado',reset:'Senha alterada',remove:'Acesso excluído'}[body.action]
+   report('accessMsg',action+' · '+body.name)
+  }catch(err){report('accessMsg',err.message,true)}
+  finally{fields.disabled=false}
+ }
+ $('reveal').onclick=()=>reveal(secret.type==='password')
+ $('cancelReset').onclick=()=>{edit();name.focus()}
+ $('accessForm').onsubmit=e=>{
+  e.preventDefault()
+  return save({action:editing?'reset':'create',name:editing||name.value.trim(),password:secret.value})
+ }
+ render(names)
+}
 async function init(){
  const data=await request('/settings')
- config=data;fillRadio();fillBot(data.bot)
+ config=data;fillRadio();fillBot(data.bot);initAccess(data.viewers)
  $('config').hidden=false
  $('radioForm').oninput=()=>{dirtyRF=true;txt('rfMsg','Alterações pendentes')}
  $('undo').onclick=()=>{fillRadio();txt('rfMsg','')}
@@ -275,6 +372,7 @@ async function poll(){
  try{
   const s=await request('/state')
   if(id!==epoch)return
+  if(s.read_only){dirtyRF=dirtyBot=false;location.replace('/');return}
   txt('mode',s.indicator.label)
   $('mode').className='badge '+s.indicator.level
   $('lan').hidden=!s.box?.ip
