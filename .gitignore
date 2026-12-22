@@ -13,3 +13,5 @@ bench-logs/
 *.token
 *.crt
 dist/
+telegram.json
+*.receivers.json

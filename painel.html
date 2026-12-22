@@ -9,8 +9,7 @@ main{max-width:1120px;margin:auto;padding:20px 25px 36px}header,.row,.left,.tool
 @media(max-width:820px){main{padding:15px 12px}.grid{gap:12px}.metric,.head,.events{padding-left:14px;padding-right:14px}.set{font-size:12px}h2{font-size:19px}.freq{font-size:20px}.set input{width:48px}.metric b{font-size:14px}}
 @media(max-width:710px){.grid{grid-template-columns:1fr}.tools{gap:6px}header .label{display:none}#summary{margin:14px 0}#summary p{font-size:13px}.savebar{align-items:stretch}.savebar button{flex:1}.savebar span{width:100%}.set input{width:53px}.range{height:34px}.badge{font-size:10px}.head{padding-top:14px}.metric{padding-top:12px}.notice{font-size:11px}}
 #lan{font:600 16px ui-monospace,monospace;color:#81dfc8;overflow-wrap:anywhere}
-#updates p{margin:8px 0 12px}
-html[data-display=on] .savebar,html[data-display=on] #status,html[data-display=on] footer,html[data-display=on] #updates{display:none}
+html[data-display=on] .savebar,html[data-display=on] #status,html[data-display=on] footer{display:none}
 html[data-display=on] body{cursor:none;user-select:none;overflow:hidden}
 html[data-display=on] main{max-width:95vw;padding:2vh 2vw}
 html[data-display=on] .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -73,9 +72,16 @@ html[data-display=on] #temps:has(>.sensor:nth-child(3)) .sensor{padding-inline:.
  .sensor{display:grid;grid-template-columns:auto auto;gap:2px 10px}
  .sensor .reading{text-align:right}.heat-info{grid-column:1/-1}
 }
+nav{display:flex;gap:22px;font-weight:620;font-size:14px;border-bottom:1px solid var(--line);margin-top:6px}
+nav a{color:var(--muted);padding:10px 0;text-decoration:none;border-bottom:2px solid transparent}
+nav a:hover,nav [aria-current]{color:var(--green);border-color:currentColor}
+html[data-display=on] nav,html[data-api=off] nav{display:none}
+.head h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
+@media(max-width:460px){nav{gap:15px;font-size:12px}}
 </style></head>
 <body><main>
 <header><div class="left brand"><svg width="31" height="31" viewBox="0 0 32 32" fill="none" stroke="#60e8c4" stroke-width="3" stroke-linecap="round"><path d="M3 13v6m6-11v16m7-21v26m7-20v14m6-9v4"/></svg>FM Sentinela</div><div class="tools"><span class="label">Joinville · SC</span><span id="lan" hidden></span><span id="mode" class="badge warn">Simulação local</span></div></header>
+<nav aria-label="Principal"><a href="/" aria-current="page">Monitor</a><a href="/configuracoes">Configurações</a><a href="/atualizacoes">Atualizações</a></nav>
 <div class="row" id="summary"><div><h1>Monitor de transmissão</h1><p id="lead">Dois canais simultâneos · Leituras fictícias</p></div><button id="status">/status</button></div>
 <section id="temps" aria-label="Temperaturas do BTV" hidden></section>
 <div class="grid" id="cards"></div>
@@ -87,11 +93,6 @@ html[data-display=on] #temps:has(>.sensor:nth-child(3)) .sensor{padding-inline:.
  <button id="exportHeat" disabled>Baixar CSV · 24 h</button></div></div>
  <p id="heatNote"></p><div id="plots"></div>
 </section>
-<section class="events" hidden id="updates">
- <h2>Atualizações pelo GitHub</h2>
- <p id="version"></p><p id="updateinfo" role="status"></p>
- <div class="tools"><button data-act="check">Verificar versões</button><button data-act="install" disabled>Instalar versão</button><button data-act="rollback" disabled>Voltar à anterior</button></div>
-</section>
 <footer>O traço branco indica o limite mínimo. Cada temporizador exige leituras consecutivas abaixo do limite. RF em dBFS e níveis do MPX em dBr relativos a 75 kHz. O medidor de RDS estima a energia na faixa de 57 kHz, sem verificar os dados transmitidos.</footer>
 </main>
 <script>
@@ -99,7 +100,7 @@ html[data-display=on] #temps:has(>.sensor:nth-child(3)) .sensor{padding-inline:.
 const api=document.documentElement.dataset.api==='on'
 const $=id=>document.getElementById(id)
 const display=document.documentElement.dataset.display==='on'
-let currentVersion,waiting=0
+let currentVersion
 let heat=null, past=null, lastPlot=0, loadingHeat=false
 const degrees=x=>Number.isFinite(x)?(x/1000).toFixed(1).replace('.',',')+' °C':'—'
 const fmtHeat=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
@@ -201,28 +202,13 @@ function boxInfo(box){
  temperatures(box.thermal)
  $('lan').hidden=false
  $('lan').textContent=box.ip?(box.ready?'https://'+box.ip+':'+box.port:box.ip+' · painel indisponível'):'Ethernet · aguardando IP'
- if(display||!box.updates)return
- const u=box.updates, locked=Date.now()<waiting||u.busy
- $('updates').hidden=false
- $('version').textContent='Instalada v'+box.version+(u.latest?' · GitHub '+u.latest:'')
- $('updateinfo').textContent=Date.now()<waiting?'Pedido enviado…':u.message
- for(const b of document.querySelectorAll('[data-act]')){
-  const act=b.dataset.act
-  b.disabled=!!locked||(act==='install'&&!u.available)||(act==='rollback'&&!u.previous)
-  b.onclick=async()=>{
-   if(act!=='check'&&!confirm((act==='install'?'Instalar '+u.latest:'Voltar à versão anterior')+'? A aquisição será interrompida durante o reinício do serviço.'))return
-   try{
-    const r=await fetch('/update/'+act,{method:'POST',headers:{'X-FM-Panel':'1'}})
-    if(!r.ok)throw Error()
-    waiting=Date.now()+2000;boxInfo(box)
-   }catch(e){alert('Pedido recusado. Confira o serviço de atualização.')}
-  }
- }
 }
 const specs={audio:['Áudio L+R',-65,0,'dBr'],rf:['Sinal de RF',-85,0,'dBFS'],pilot:['Piloto · 19 kHz',-65,-10,'dBr'],rds:['RDS · 57 kHz',-75,-15,'dBr']}
 const keys=Object.keys(specs), clone=x=>JSON.parse(JSON.stringify(x))
-const names=['Classic Pan','Jovem Pan']
-const initial=names.map((name,i)=>({name,mhz:i?91.1:88.3,limits:{audio:-35,rf:-36,pilot:-30,rds:-44},delays:{audio:10,rf:3,pilot:5,rds:10}}))
+const demoNames=['Classic Pan','Jovem Pan']
+const initial=demoNames.map((name,i)=>({name,mhz:i?91.1:88.3,limits:{audio:-35,rf:-36,pilot:-30,rds:-44},delays:{audio:10,rf:3,pilot:5,rds:10}}))
+const escapeHTML=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const pretty=x=>x.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:2})
 const stamp=()=>new Date().toLocaleTimeString('pt-BR')
 const empty=()=>Object.fromEntries(keys.map(k=>[k,0]))
 const newChannel=()=>({active:{},below:empty(),good:empty(),silent:0,at:null,m:null,error:null})
@@ -243,14 +229,14 @@ function mark(i,k){
 }
 function build(){
  $('cards').innerHTML=rows.map((r,i)=>`<section class="card" style="--color:${i?'#78bafd':'#51e0b8'}">
- <div class="head"><div class="row"><span class="label">RTL-SDR V3 &nbsp; / &nbsp; 0${i+1}</span><span class="badge" id="state${i}">Iniciando</span></div>
- <div class="row"><h2>${names[i]}</h2><span class="freq">${i?'91,1':'88,3'} <small>MHz</small></span></div>
+ <div class="head"><div class="row"><span class="label">RTL-SDR V3 &nbsp; / &nbsp; 0${i+1}${api?' · '+(r.agc?'AGC':pretty(r.gain)+' dB fixo'):''}</span><span class="badge" id="state${i}">Iniciando</span></div>
+ <div class="row"><h2 title="${escapeHTML(r.name)}">${escapeHTML(r.name)}</h2><span class="freq">${pretty(r.mhz)} <small>MHz</small></span></div>
  ${api?'<small id="at'+i+'"></small>':`<label class="scenario"><small>Simular</small><select id="scene${i}"><option value="ok">Sinal normal</option><option value="low">Áudio baixo</option><option value="silence">Silêncio</option><option value="rf">RF baixa</option><option value="pilot">Sem piloto</option><option value="rds">RDS baixo</option><option value="usb">SDR desconectado</option></select></label>`}</div>
  ${keys.map(k=>{let s=i+k,[n,min,max,u]=specs[k];return `<div class="metric">
  <div class="row"><b>${n}</b><span class="notice" id="${s}note"></span><span class="value" id="${s}value">—</span></div>
  <div class="meter" id="${s}meter"><div class="fill" id="${s}fill"></div><div class="mark" id="${s}mark"></div></div>
- <input aria-label="${names[i]} · Limite de ${n} em ${u}" type="range" class="range" min="${min}" max="${max}" step="1" id="${s}limit">
- <div class="row set"><span>Limite &nbsp;<output id="${s}out"></output></span><label>Disparar após <input aria-label="${names[i]} · Tempo de ${n}" type="number" min="1" max="300" step="1" required inputmode="numeric" id="${s}time"> s</label></div></div>`}).join('')}</section>`).join('')
+ <input aria-label="${escapeHTML(r.name)} · Limite de ${n} em ${u}" type="range" class="range" min="${min}" max="${max}" step="1" id="${s}limit">
+ <div class="row set"><span>Limite &nbsp;<output id="${s}out"></output></span><label>Disparar após <input aria-label="${escapeHTML(r.name)} · Tempo de ${n}" type="number" min="1" max="300" step="1" required inputmode="numeric" id="${s}time"> s</label></div></div>`}).join('')}</section>`).join('')
  rows.forEach((r,i)=>keys.forEach(k=>{
   for(let suffix of ['limit','time'])$(i+k+suffix).oninput=()=>{mark(i,k);dirty=true;info('Alterações pendentes. Salve para aplicar.','warn')}
  }))
@@ -278,13 +264,13 @@ function show(cs){
    $(s+'fill').style.width=v===null?'0%':pct(k,v)
    $(s+'meter').className='meter '+(c.active[k]?'alarm':c.below[k]?'low':'')
    const note=$(s+'note')
-   note.textContent=mute?'RF baixa':!c.m?'':c.active[k]?'Alarme':c.below[k]?Math.floor(c.below[k])+' / '+rows[i].delays[k]+' s':''
+   note.textContent=mute?'RF baixa':!c.m?'':c.active[k]?'Alarme':c.below[k]?c.below[k].toLocaleString('pt-BR')+' / '+rows[i].delays[k]+' s':''
    note.className='notice '+(c.active[k]?'bad':'warn')
   })
  })
  paintFeed()
 }
-function event(i,t){preview='';log.unshift(stamp()+' · '+names[i]+' · '+t);log.length=Math.min(log.length,30)}
+function event(i,t){preview='';log.unshift(stamp()+' · '+rows[i].name+' · '+t);log.length=Math.min(log.length,30)}
 function tick(){
  channels.forEach((c,i)=>{
   const scene=$('scene'+i).value,r=rows[i]
@@ -321,7 +307,14 @@ async function refresh(){
   if(!res.ok)throw Error()
   const data=await res.json();boxInfo(data.box)
   if(!built){rows=data.rows;build()}
-  else if(!dirty&&JSON.stringify(rows)!==JSON.stringify(data.rows)){rows=data.rows;fillInputs()}
+  else if(JSON.stringify(rows)!==JSON.stringify(data.rows)){
+   const rfChanged=rows.some((r,i)=>['name','mhz','gain','agc','ppm','window'].some(k=>r[k]!==data.rows[i][k]))
+   if(rfChanged){
+    const wasDirty=dirty
+    preview='';rows=data.rows;build()
+    if(wasDirty)info('Receptor alterado em outra janela. Confira os limites antes de editar.','warn')
+   }else if(!dirty){rows=data.rows;fillInputs()}
+  }
   live=data.live;connected=true
   $('mode').textContent=live?'Ethernet · RF real':'Servidor · simulação'
   $('mode').className='badge '+(live?'ok':'warn')
@@ -363,7 +356,7 @@ $('save').onclick=async()=>{
 }
 $('status').onclick=()=>{
  if(!built||(api&&!connected))return info('Sem conexão com o monitor.','bad')
- preview=(live?'':'SIMULAÇÃO · ')+'/status\n'+last.map((c,i)=>names[i]+' · '+(c.at||'')+'\n'+(c.error||keys.map(k=>specs[k][0]+' '+$(i+k+'value').textContent+' '+$(i+k+'note').textContent).join('  ·  '))).join('\n\n')
+ preview=(live?'':'SIMULAÇÃO · ')+'/status\n'+last.map((c,i)=>rows[i].name+' · '+(c.at||'')+'\n'+(c.error||keys.map(k=>specs[k][0]+' '+$(i+k+'value').textContent+' '+$(i+k+'note').textContent).join('  ·  '))).join('\n\n')
  paintFeed();$('feed').scrollTop=0;$('feed').scrollIntoView({behavior:'smooth',block:'nearest'})
 }
 if(api){refresh();setInterval(refresh,500)}

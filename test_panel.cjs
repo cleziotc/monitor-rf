@@ -76,3 +76,56 @@ async function thermalTest(){
  console.log('Temperaturas OK · máximo, horário, gráfico, falhas e CSV')
 }
 thermalTest().catch(err=>{console.error(err);process.exitCode=1})
+
+async function adminTest(path){
+ const template=fs.readFileSync('admin.html','utf8')
+ const registry={}, calls=[]
+ class Node {
+  constructor(){this.children=[];this.textContent=''}
+  set innerHTML(t){this.html=t;for(const m of t.matchAll(/id="([^"]+)"/g))registry[m[1]]=new Node()}
+  setAttribute(k,v){this[k]=v}
+  add(e){this.append(e)}
+  append(e){this.children.push(e)}
+  get childElementCount(){return this.children.length}
+ }
+ new Node().innerHTML=template.split('<script>')[0]
+ const doc={getElementById:id=>registry[id],createElement:()=>new Node()}
+ const rows=JSON.parse(fs.readFileSync('presets.json')).map(r=>({...r,agc:false,ppm:0,window:1}))
+ rows[0].name='<img src=x>'
+ const state={rows,box:{ready:true,version:'0.3.0-alpha.3'},channels:[{m:{rf:-24,rds:-38,rds_raw:-120,rds_floor:-55,clip:0},at:'agora'},{error:'USB'}]}
+ const bot={enabled:true,owner:'123',chat:'123',configured:true}
+ const u={version:state.box.version,latest:'v0.3.0',previous:'0.3.0-alpha.2',notes:'<img src=x>',available:true,history:[{ts:10,message:'OK',version:'X'}]}
+ const replies={'/state':state,'/settings':{rows,gains:[14.4,16.6],windows:[.25,1],bot},'/receivers':{retuned:[1]},'/telegram':bot,'/updates':u}
+ const ctx={location:{pathname:path},document:doc,AbortSignal,window:{addEventListener(){}},Option:class{},
+  setTimeout(){},clearTimeout(){},confirm:()=>true,fetch:async(url,opts)=>{
+   if(opts.body){assert.equal(opts.headers['X-FM-Panel'],'1');calls.push([url,JSON.parse(opts.body)])}
+   return {ok:true,json:async()=>structuredClone(replies[url]||{})}
+  }}
+ await vm.runInNewContext(template.split('<script>')[1].split('</script>')[0],ctx)
+ const ui=registry
+ assert.equal(ui.fatal.textContent,'')
+ if(path==='/configuracoes'){
+  assert(!ui.receivers.html.includes('<img'))
+  assert.equal(ui.station0.textContent,rows[0].name)
+  assert.match(ui.raw0.textContent,/75/);assert.match(ui.avg0.textContent,/38/)
+  ui.agc0.checked=true;ui.agc0.onchange()
+  assert(ui.gain0.disabled)
+  ui.mhz0.value='88,75';ui.ppm0.value='-3'
+  await ui.radioForm.onsubmit({preventDefault(){}})
+  assert.equal(calls[0][1][0].mhz,88.75)
+  assert.equal(calls[0][1][0].agc,true)
+  assert.equal(calls[0][1][1].agc,false)
+  ui.token.value='sample'
+  await ui.botForm.onsubmit({preventDefault(){}})
+  assert.equal(calls[1][0],'/telegram');assert.equal(ui.token.value,'')
+  await ui.testBot.onclick();assert.equal(calls[2][0],'/telegram/test')
+ }else{
+  assert.equal(ui.notes.textContent,u.notes);assert.equal(ui.history.children.length,1)
+  assert.equal(ui.install.disabled,false);assert.equal(ui.rollback.disabled,false)
+  await ui.install.onclick();assert.equal(calls[0][0],'/update/install')
+  ctx.updates({...u,busy:true},state)
+  assert(ui.install.disabled&&ui.check.disabled&&ui.rollback.disabled)
+ }
+ console.log('Administração OK · DOM simulado · '+path)
+}
+adminTest('/configuracoes').then(()=>adminTest('/atualizacoes'))

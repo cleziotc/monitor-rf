@@ -160,12 +160,19 @@ class Appliance:
     def info(self, display):
         state = dict(version=VERSION, ip=self.ip, port=self.port, ready=self.ready,
                      interface=self.iface, display=display, thermal=self.thermal.info())
-        if not display:
-            try:
-                state['updates'] = json.loads(STATUS.read_text())
-            except (OSError, ValueError):
-                state['updates'] = {'message':'Nenhuma consulta realizada.'}
         return state
+
+    def update_info(self):
+        try:
+            data = json.loads(STATUS.read_text())
+        except (OSError, ValueError):
+            data = {'message':'Nenhuma consulta realizada.'}
+        try:
+            previous = (STATUS.parent/'previous/VERSION').read_text().strip()
+        except OSError:
+            previous = None
+        pending = any((REQUESTS/k).exists() for k in ACTIONS)
+        return dict(data, version=VERSION, previous=previous, busy=pending or data.get('busy',False))
 
     def request(self, action):
         if action not in ACTIONS:

@@ -35,7 +35,7 @@ def stage(u, version):
         return target
 
 
-def install(u):
+def install(u, helper=None):
     version = (ROOT/'VERSION').read_text().strip()
     if not re.fullmatch(r'0\.3\.0-alpha\.[1-9][0-9]*', version):
         raise SystemExit('Use esta instalação somente para a bancada 0.3.0-alpha.')
@@ -45,11 +45,19 @@ def install(u):
         if old == version:
             print('Versão já ativa.', version)
             return
-        if old != '0.3.0-alpha.1' or (u.APP/'current/VERSION').read_text().strip() != old:
-            raise SystemExit('Esta atualização exige a versão ativa 0.3.0-alpha.1.')
+        if old not in ('0.3.0-alpha.1','0.3.0-alpha.2') or (u.APP/'current/VERSION').read_text().strip() != old:
+            raise SystemExit('Esta atualização exige a versão ativa 0.3.0-alpha.1 ou alpha.2.')
         if channels != {0, 1} or not ready:
             raise SystemExit('Verifique a Ethernet e os dois SDRs antes de atualizar.')
         target = stage(u, version)
+        if helper:
+            # O atualizador de sistema precisa reconhecer a nova página HTML.
+            src = (ROOT/'scripts/updater.py').read_bytes()
+            compile(src, 'updater.py', 'exec')
+            temp = helper.with_suffix('.next')
+            temp.write_bytes(src)
+            temp.chmod(0o644)
+            temp.replace(helper)
         print('Reiniciando o serviço de RF e verificando a aquisição…', flush=True)
         message = u.swap(target)
         u.status(message)
@@ -70,7 +78,7 @@ def install(u):
 if __name__ == '__main__':
     if os.geteuid() != 0:
         raise SystemExit('Use a sessão root do BTV.')
-    spec = importlib.util.spec_from_file_location('updater','/usr/local/lib/monitor-rf/updater.py')
+    spec = importlib.util.spec_from_file_location('updater',ROOT/'scripts/updater.py')
     updater = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(updater)
-    install(updater)
+    install(updater, Path('/usr/local/lib/monitor-rf/updater.py'))

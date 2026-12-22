@@ -8,6 +8,10 @@ import time
 import numpy as np
 from scipy import signal
 
+# Ganhos anunciados pelos dois R820T da bancada. O rtl_sdr reserva 0 para AGC.
+GAINS = (0.9,1.4,2.7,3.7,7.7,8.7,12.5,14.4,15.7,16.6,19.7,20.7,22.9,
+         25.4,28.0,29.7,32.8,33.8,36.4,37.2,38.6,40.2,42.1,43.4,43.9,44.5,48.0,49.6)
+WINDOWS = (0.25,0.5,1,2,3)
 FS = 1_024_000
 RATE = FS // 4
 BLOCK = FS // 4
@@ -41,14 +45,17 @@ def inspect(raw):
     pilot = p[3795:3806].sum()  # 19 kHz ± 25 Hz
     # Estimativa de energia excedente em 54,6–59,4 kHz. Não valida grupos RDS.
     floor = np.median(np.r_[p[10700:10850], p[11950:12100]]) / math.log(2)
-    rds = max(0., p[10920:11881].sum() - 961 * floor)
+    # Manter o sinal da diferença até a integração temporal (inclusive se negativa).
+    rds = float(p[10920:11881].sum() - 961 * floor)
     return dict(rf=db(np.mean(abs(z)**2)), audio=db(np.mean(a*a)),
-                pilot=db(pilot), rds=db(rds), clip=round(100 * float(clip), 4))
+                pilot=db(pilot), rds=db(rds), rds_power=rds, rds_floor=db(961*floor),
+                clip=round(100 * float(clip), 4))
 
 
 def command(preset):
     return ['rtl_sdr', '-d', preset['device'], '-f', str(round(preset['mhz']*1e6)-RATE),
-            '-g', str(preset['gain']), '-s', str(FS), '-b', '65536', '-']
+            '-g', '0' if preset.get('agc') else str(preset['gain']),
+            '-p', str(preset.get('ppm', 0)), '-s', str(FS), '-b', '65536', '-']
 
 
 def read_block(fd):

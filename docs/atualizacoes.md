@@ -1,6 +1,10 @@
 # Atualizações pelo GitHub
 
-A seção **Atualizações** aparece no painel HTTPS do equipamento instalado. O monitor consulta somente a release estável mais recente de [cleziotc/monitor-rf](https://github.com/cleziotc/monitor-rf/releases). Commits em main não são instalados automaticamente. A versão inicial é alpha e pode ainda não haver release publicada.
+A página **Atualizações** (`/atualizacoes`) aparece no painel HTTPS do equipamento instalado. O monitor consulta somente a release estável mais recente de [cleziotc/monitor-rf](https://github.com/cleziotc/monitor-rf/releases). Commits em main não são instalados automaticamente. A versão inicial é alpha e pode ainda não haver release publicada.
+
+Compare a versão instalada com a anterior e a estável. Confira as notas, a data da consulta, o estado da Ethernet e a quantidade de canais com leitura. O histórico local exibe as últimas 20 operações concluídas, incluindo tentativas com erro. As datas seguem o horário de Joinville. A indicação de credencial refere-se à presença do arquivo na última operação. A consulta confirma o acesso.
+
+Para migrar das versões alpha.1 e alpha.2, siga as [instruções da alpha.3](releases/v0.3.0-alpha.3.md). Essa etapa atualiza o auxiliar local para reconhecer a nova página.
 
 ## Preparar o acesso privado
 

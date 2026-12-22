@@ -20,7 +20,7 @@ APP = Path('/opt/monitor-rf')
 RUN = Path('/run/monitor-rf')
 TOKEN = Path('/etc/monitor-rf/github.token')
 API = 'https://api.github.com/repos/cleziotc/monitor-rf/releases/'
-FILES = {'VERSION','monitor.py','radio.py','appliance.py','painel.html','presets.json'}
+FILES = {'VERSION','monitor.py','radio.py','appliance.py','painel.html','admin.html','presets.json'}
 LIMIT = 4 * 1024 * 1024
 
 
@@ -63,7 +63,9 @@ def release():
         raise ValueError('Release incompleta')
     name = 'monitor-rf-'+tag+'.tar.gz'
     assets = {a['name']:str(int(a['id'])) for a in meta['assets'] if a['state']=='uploaded'}
-    return tag, assets[name], assets[name+'.sha256']
+    details = dict(notes=meta['body'][:4000], published=meta.get('published_at'),
+                   checked=int(time.time()))
+    return tag, assets[name], assets[name+'.sha256'], details
 
 
 def stage(tag, raw, checksum):
@@ -141,10 +143,23 @@ def swap(target):
     return 'Versão ativada e serviço verificado.'
 
 
-def status(message, busy=False, latest=None):
+def status(message, busy=False, latest=None, details=None):
     current = (APP/'current/VERSION').read_text().strip()
     data = dict(message=message, busy=busy, latest=latest, available=bool(latest and newer(latest,current)),
                 previous=(APP/'previous').is_dir())
+    try:
+        old = json.loads((APP/'update.json').read_text())
+    except (OSError,ValueError):
+        old = {}
+    if details:
+        data.update(details)
+    elif old.get('checked'):
+        data['checked'] = old['checked']
+    history = old.get('history',[])
+    if not busy:
+        history = [dict(ts=int(time.time()),version=current,message=message)] + history[:19]
+    data['history'] = history
+    data['access'] = TOKEN.is_file()
     tmp = APP/'update.tmp'
     tmp.write_text(json.dumps(data))
     tmp.chmod(0o644)
@@ -157,20 +172,20 @@ def run(action, requested=None):
         status(swap((APP/'previous').resolve(strict=True)))
         return
     status('Consultando as releases…',True)
-    tag, artifact, checksum = release()
+    tag, artifact, checksum, details = release()
     current = (APP/'current/VERSION').read_text().strip()
     if not newer(tag,current):
-        status('Nenhuma versão estável mais recente.',latest=tag)
+        status('Nenhuma versão estável mais recente.',latest=tag,details=details)
     elif action == 'check':
-        status('Versão disponível. A instalação é manual.',latest=tag)
+        status('Versão disponível. A instalação é manual.',latest=tag,details=details)
     elif action == 'install':
         # Instalar apenas a versão que o administrador viu na consulta.
         if tag != requested:
-            status('A release mudou. Confira a versão antes de instalar.',latest=tag)
+            status('A release mudou. Confira a versão antes de instalar.',latest=tag,details=details)
             return
         status('Validando pacote e reiniciando o monitor…',True)
         path = stage(tag, github('assets/'+artifact,True), github('assets/'+checksum,True))
-        status(swap(path),latest=tag)
+        status(swap(path),latest=tag,details=details)
 
 
 if __name__ == '__main__':
@@ -184,10 +199,12 @@ if __name__ == '__main__':
             try:
                 requested = None
                 if action=='install':
-                    requested = json.loads((APP/'update.json').read_text()).get('latest')
+                    previous = json.loads((APP/'update.json').read_text())
+                    if previous.get('available'):
+                        requested = previous.get('latest')
                 run(action, requested)
             except HTTPError as e:
-                status(f'GitHub HTTP {e.code}. Confira a permissão de leitura e se existe release estável.')
+                status(f'GitHub HTTP {e.code}. Confira a permissão de leitura e se existe release estável.', details=dict(checked=int(time.time())))
             except Exception as e:
                 status('Operação não concluída. Confira a versão em uso e os logs. '+type(e).__name__)
                 raise

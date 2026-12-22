@@ -92,3 +92,10 @@ O pacote pode ser importado em um repositório Git. Execute os testes Python e a
 - [Telegram Bot API](https://core.telegram.org/bots/api#getupdates)
 
 Para exercitar dois processos locais que imitam a saída de rtl_sdr por cerca de 11 segundos, execute `python3 teste_fluxos.py` no Linux. A simulação isola o executável temporário no próprio processo e não acessa o hardware. Espera-se apenas um aviso de silêncio na Classic Pan.
+
+## Diagnóstico de RDS
+
+1. Confira o comando de cada receptor com `ps -C rtl_sdr -o args=`. O valor de `-f` fica 256 kHz abaixo da estação devido ao deslocamento digital. A opção `-g 14.4` solicita ganho manual de 14,4 dB. Usar `-g 0` seleciona ganho automático do sintonizador. O controle da página se refere a esse estágio. O valor exibido é o solicitado ao programa, sem telemetria do ganho instantâneo. Altere ppm apenas com uma referência de frequência conhecida.
+2. Em **Configurações**, compare RF, saturação, RDS por bloco, RDS no monitor e piso estimado. A página lê o bloco mais recente a cada segundo. A captura processa quatro blocos por segundo. A potência estimada inclui a banda de 54,6 a 59,4 kHz com desconto do ruído das faixas vizinhas. Se a diferença for negativa ou muito pequena, o indicador chega ao fundo da escala.
+3. O sistema calcula a média das diferenças de potência, incluindo as negativas, antes de converter para dBr. A janela padrão reúne quatro blocos (1 s). Aumentá-la pode retardar o disparo e a recuperação. O tempo do alarme continua exigindo leituras consecutivas do indicador filtrado. A opção de 0,25 s reproduz o cálculo por bloco da alpha.2. Trocar a janela limpa a média e a contagem de RDS sem reabrir o dispositivo.
+4. Com ganho fixo, compare os dois indicadores de RDS e confira o piloto. Se a queda persistir, confira a recepção com um decodificador RDS de referência e investigue antena, interferências e saturação antes de reduzir o limite. Uma janela maior não corrige uma falha de recepção.

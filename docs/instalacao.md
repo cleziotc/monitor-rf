@@ -39,14 +39,19 @@ O endereço acompanha o DHCP a cada 3 segundos. O certificado inicial contém o 
 
 ## SDRs e bot
 
-Confira os seletores dos dois receptores e o ganho em `/var/lib/monitor-rf/local.json`. Os índices 0 e 1 são pontos de partida. Confira a associação após reiniciar. Aplique mudanças de dispositivo ou ganho reiniciando o serviço. Limites e temporizações são aplicados na própria página.
+Abra **Configurações** no painel HTTPS. Confira a identidade do equipamento e o certificado antes de cadastrar o bot. A saída HDMI é exclusiva para monitoramento.
 
-Para o Telegram, crie um bot dedicado, inicie uma conversa privada com /start e edite o arquivo de ambiente local. Defina FM_TELEGRAM com o valor `--telegram`, FM_TOKEN com o token e FM_OWNER com o identificador numérico do proprietário. Não inclua o token nas mensagens, no repositório ou no painel HDMI.
+1. Informe o nome e a frequência de cada rádio em MHz, entre 76 e 108, com até duas casas decimais. Comece com ganho fixo de 14,4 dB, correção de 0 ppm e janela de RDS de 1 s.
+2. Use **Salvar receptores**. Alterar frequência, ganho efetivo ou correção em ppm reinicia a aquisição somente naquele canal e limpa os alarmes e temporizadores dele. Verifique os níveis com a antena instalada antes de calibrar os limites na página Monitor.
+3. A associação física continua em `/var/lib/monitor-rf/local.json`, campo `device`. Confira os índices 0 e 1 após reconectar receptores com o mesmo número de série. Alterações manuais do seletor exigem reiniciar o serviço. As escolhas da página ficam em `local.receivers.json`, separado dos limites do monitor.
 
-~~~bash
-sudoedit /etc/monitor-rf/monitor.env
-sudo systemctl restart monitor-rf.service
-~~~
+### Telegram
+
+1. Crie um bot exclusivo com @BotFather, sem webhook ou outro leitor de mensagens. Envie `/start` no privado do bot.
+2. Ative **Enviar alertas e normalizações**. Informe o token e o ID numérico da sua conta. Deixe o destino vazio para receber no privado. Para alertar um grupo, adicione o bot ao grupo com permissão para escrever e preencha o ID negativo do grupo.
+3. Clique em **Salvar Telegram**. Ao ativar, o BTV consulta `getMe` e `getChat`. Em seguida use **Enviar teste** e confirme a entrega. Teste `/status` e `/ultimo` no privado do proprietário. Grupos recebem alertas, sem comandos administrativos.
+
+O serviço grava `/var/lib/monitor-rf/telegram.json` com modo 0600. Proteja as cópias de segurança desse arquivo. O painel não devolve o token salvo. Deixar o campo vazio conserva o token. Desativar suspende também a consulta de comandos. A fila SQLite é separada por destino e guarda até 500 mensagens. Ao reativar o mesmo destino, as pendências podem ser reenviadas. Em instalações anteriores, as variáveis de ambiente do bot continuam como opção inicial até o primeiro salvamento pela página.
 
 ## HDMI exclusivo
 
