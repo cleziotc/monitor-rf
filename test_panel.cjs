@@ -125,18 +125,27 @@ async function adminTest(path){
   ui.dailyTime.value='17:45'
   ui.botForm.oninput()
   assert.match(ui.dailyHint.textContent,/17:45.*privado/)
+  assert(ui.alerts_group.disabled&&ui.reports_group.disabled)
   ui.chat.value='-100123'
   ui.botForm.oninput()
-  assert.match(ui.dailyHint.textContent,/grupo/)
-  replies['/telegram']={...bot,daily_enabled:true,daily_time:'17:45',chat:'-100123'}
+  assert(!ui.alerts_group.disabled&&!ui.reports_group.disabled)
+  assert.match(ui.dailyHint.textContent,/privado/)
+  ui.alerts_group.checked=ui.reports_group.checked=true
+  ui.botForm.oninput()
+  assert.match(ui.dailyHint.textContent,/privado e no grupo/)
+  replies['/telegram']={...bot,daily_enabled:true,daily_time:'17:45',chat:'-100123',routes:{alerts:['private','group'],reports:['private','group']}}
   ui.token.value='sample'
   await ui.botForm.onsubmit({preventDefault(){}})
   assert.equal(calls[1][0],'/telegram');assert.equal(ui.token.value,'')
+  assert.deepEqual(calls[1][1].routes,replies['/telegram'].routes)
   assert.equal(calls[1][1].daily_enabled,true)
   assert.equal(calls[1][1].daily_time,'17:45')
   assert.equal(ui.dailyEnabled.checked,true)
   assert.equal(ui.dailyTime.value,'17:45')
+  replies['/telegram/test']={tests:{private:true,group:false}}
   await ui.testBot.onclick();assert.equal(calls[2][0],'/telegram/test')
+  assert.match(ui.botMsg.textContent,/Privado · enviado.*Grupo · falha/)
+  assert(ui.alerts_private.checked&&ui.reports_group.checked)
   const submit=()=>ui.accessForm.onsubmit({preventDefault(){}})
   assert.equal(ui.access.hidden,false)
   replies['/viewers']={viewers:['plantao']}
@@ -191,7 +200,7 @@ function scheduleChrome(){
   const file=path.join(dir,'settings.html')
   const mock=`<script>
    const initialRows=${fs.readFileSync('presets.json','utf8')}
-   const savedBot={enabled:true,configured:true,owner:'123',chat:'123'}
+   const savedBot={enabled:true,configured:true,owner:'123',chat:'-100456'}
    let submission
    window.fetch=async(url,opts)=>({ok:true,json:async()=>{
     if(url==='/state')return {box:{ready:true,version:'0.4.3'},indicator:{label:'Ethernet OK - RF OK',level:'ok'},rows:initialRows,channels:[{},{}]}
@@ -199,13 +208,16 @@ function scheduleChrome(){
     if(url==='/settings')return {rows:initialRows,bot:savedBot,gains:[14.4],windows:[1],viewers:['teste']}
     if(url==='/viewers')return {viewers:['teste',JSON.parse(opts.body).name]}
     submission=JSON.parse(opts.body)
-    return {...savedBot,daily_enabled:submission.daily_enabled,daily_time:submission.daily_time}
+    return {...savedBot,routes:submission.routes,daily_enabled:submission.daily_enabled,daily_time:submission.daily_time}
    }})
    setTimeout(()=>{
     const el=id=>document.getElementById(id)
     if(!el('dailyTime').disabled||el('dailyEnabled').disabled)return
     el('dailyEnabled').click()
     if(el('dailyTime').disabled)return
+    if(!el('alerts_group').checked||el('alerts_private').checked||!el('reports_group').checked)return
+    el('alerts_private').click()
+    el('reports_private').click()
     el('dailyTime').value='17:45'
     el('dailyTime').dispatchEvent(new Event('input',{bubbles:true}))
     el('botForm').requestSubmit()
@@ -215,6 +227,8 @@ function scheduleChrome(){
     setTimeout(()=>{
      const ok=submission?.daily_enabled&&submission.daily_time==='17:45'&&submission.token===''
       &&el('dailyEnabled').checked&&el('dailyTime').value==='17:45'&&el('botMsg').textContent.includes('17:45')
+      &&submission.routes.alerts.join()==='private,group'&&submission.routes.reports.join()==='private,group'
+      &&['alerts_private','alerts_group','reports_private','reports_group'].every(id=>el(id).checked&&el(id).offsetWidth>0&&el(id).getBoundingClientRect().right<=innerWidth)
       &&el('cardMeter').value===50&&el('cardMeter').offsetWidth>0&&el('cardCapacity').textContent==='32,00 GB'
       &&el('cardAvailable').getBoundingClientRect().right<=innerWidth
       &&el('dailyTime').getBoundingClientRect().right<=innerWidth
@@ -230,7 +244,7 @@ function scheduleChrome(){
    const out=execFileSync(chrome,['--headless','--disable-gpu','--no-first-run','--user-data-dir='+dir+'/profile',
     '--window-size='+size,'--virtual-time-budget=700','--dump-dom','file://'+file],{encoding:'utf8',timeout:30000,stdio:['ignore','pipe','pipe']})
    assert(out.includes('data-scheduled="true"'),size+' '+out.match(/id="botMsg"[^>]*>[^<]*/)?.[0]+' '+out.match(/id="fatal"[^>]*>[^<]*/)?.[0])
-   console.log('Chrome OK · microSD, usuários e agendamento · '+size)
+   console.log('Chrome OK · microSD, usuários e dois destinos do Telegram · '+size)
   }
  }finally{fs.rmSync(dir,{recursive:true,force:true})}
 }

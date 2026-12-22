@@ -790,12 +790,20 @@ class Queue:
         with sqlite3.connect(self.path) as db:
             db.execute('DELETE FROM outbox WHERE report_day IS NOT NULL')
 
-    def flush(self, send):
+    def cancel_alerts(self):
         with sqlite3.connect(self.path) as db:
-            for idx, body, graphic in db.execute('SELECT id,body,graphic FROM outbox ORDER BY id LIMIT 5').fetchall():
+            db.execute('DELETE FROM outbox WHERE report_day IS NULL')
+
+    def flush(self, send, alerts=True, reports=True):
+        with sqlite3.connect(self.path) as db:
+            rows = db.execute('''SELECT id,body,graphic FROM outbox WHERE
+                (report_day IS NULL AND ?) OR (report_day IS NOT NULL AND ?)
+                ORDER BY id LIMIT 5''', (alerts,reports)).fetchall()
+            for idx, body, graphic in rows:
                 send(Notice(body,json.loads(graphic)) if graphic else body)
                 db.execute('DELETE FROM outbox WHERE id=?', (idx,))
                 db.commit()
+            return len(rows) == 5
 
 
 def tg_api(token, method, **data):
@@ -1039,96 +1047,162 @@ def deliver(token, target, notice, private=False):
     tg_api(token,'sendMessage', text=caption, **fields)
 
 
+TARGETS = {'private':'Privado', 'group':'Grupo'}
+
+
+def routes(cfg):
+    """Configurações anteriores usavam só o grupo, quando preenchido."""
+    if 'routes' in cfg:
+        return cfg['routes']
+    target = 'group' if cfg.get('chat') and cfg['chat'] != cfg['owner'] else 'private'
+    return dict(alerts=[target], reports=[target])
+
+
+def destinations(cfg, kind=None):
+    if not cfg['enabled']:
+        return {}
+    selected = routes(cfg)
+    return {k: int(cfg['owner'] if k == 'private' else cfg['chat']) for k in TARGETS
+            if (kind != 'reports' and k in selected['alerts']) or
+               (kind != 'alerts' and cfg.get('daily_enabled') and k in selected['reports'])}
+
+
+def first_day(cfg, target):
+    return cfg.get('report_from', {}).get(target, cfg.get('daily_from', ''))
+
+
 class Bot:
-    """Um único consumidor de getUpdates. A API do painel nunca devolve o segredo."""
+    """Um leitor de comandos e uma fila persistente por destinatário."""
     def __init__(self, folder, token='', owner=''):
         self.folder = folder
         self.path = folder/'telegram.json'
         self.lock = threading.Lock()
         self.signal = threading.Event()
         self.reschedule = threading.Event()
+        self.wake = {k:threading.Event() for k in TARGETS}
         self.message = ''
         self.config = dict(token=token, owner=owner, chat=owner, enabled=bool(token and owner))
         if self.path.exists():
             self.config = json.loads(self.path.read_text(encoding='utf8'))
-        self.queue = self.outbox(self.config)
+        self.queues = self.outboxes(self.config)
 
-    def outbox(self, cfg):
-        if cfg['enabled']:
-            return Queue(self.folder / ('.fm-sentinela-'+cfg['chat']+'.sqlite'))
+    def outboxes(self, cfg):
+        return {k:Queue(self.folder / f'.fm-sentinela-{dest}.sqlite')
+                for k,dest in destinations(cfg).items()}
 
     def public(self):
         c = self.config
         return dict(owner=c['owner'], chat=c['chat'], enabled=c['enabled'],
-                    daily_enabled=c.get('daily_enabled',False),
+                    daily_enabled=c.get('daily_enabled',False), routes=routes(c),
                     daily_time=c.get('daily_time',DEFAULT_DAILY_TIME),
                     configured=bool(c['token']), message=self.message)
 
     def configure(self, req):
         fields = {'enabled','owner','chat','token'}
-        if not isinstance(req,dict) or set(req) not in (fields,fields|{'daily_enabled','daily_time'}):
+        timed = fields | {'daily_enabled','daily_time'}
+        if not isinstance(req,dict) or set(req) not in (fields,timed,timed|{'routes'}):
             raise ValueError('Informe os dados do bot.')
         if type(req['enabled']) is not bool or any(not isinstance(req[k],str) for k in ('token','owner','chat')):
             raise ValueError('Dados do bot inválidos.')
-        now = brasilia_now()
+        old = self.config
+        daily = req.get('daily_enabled',old.get('daily_enabled',False))
+        hour = req.get('daily_time',old.get('daily_time',DEFAULT_DAILY_TIME))
+        if (type(daily) is not bool or not isinstance(hour,str)
+                or not re.fullmatch(r'(?:[01][0-9]|2[0-3]):[0-5][0-9]',hour)):
+            raise ValueError('Horário inválido.')
+        token = req['token'].strip() or old['token']
+        owner = req['owner'].strip()
+        chat = req['chat'].strip() or owner
+        if token and not re.fullmatch(r'[0-9]{5,16}:[a-zA-Z0-9_-]{25,100}',token):
+            raise ValueError('Formato do token inválido.')
+        if ((owner and not re.fullmatch('[1-9][0-9]{0,15}',owner)) or
+                (chat and chat != owner and not re.fullmatch('-[1-9][0-9]{0,15}',chat))):
+            raise ValueError('Use o ID privado do proprietário e, opcionalmente, um ID de grupo negativo.')
+        cfg = dict(enabled=req['enabled'],token=token,owner=owner,chat=chat,
+                   daily_enabled=daily and req['enabled'],daily_time=hour)
+        if 'routes' in req:
+            selected = req['routes']
+            if not isinstance(selected,dict) or set(selected) != {'alerts','reports'}:
+                raise ValueError('Destinos inválidos.')
+            for items in selected.values():
+                if (not isinstance(items,list) or any(not isinstance(k,str) or k not in TARGETS for k in items)
+                        or len(items) != len(set(items)) or ('group' in items and chat==owner)):
+                    raise ValueError('Destinos inválidos.')
+            cfg['routes'] = selected
+        elif 'routes' in old and old['chat']==chat and old['owner']==owner:
+            cfg['routes'] = old['routes']
+        if cfg['enabled'] and (not owner or not token or not destinations(cfg)
+                               or (daily and not routes(cfg)['reports'])):
+            raise ValueError('Confira o proprietário, o token e os destinos.')
+        # A validação de rede não segura a trava usada pela aquisição.
+        current = destinations(cfg)
+        previous = destinations(old)
+        same_bot = old['enabled'] and token==old['token']
+        new_chats = [dest for k,dest in current.items() if not same_bot or previous.get(k)!=dest]
+        if new_chats:
+            tg_api(token,'getMe')
+            for dest in new_chats:
+                tg_api(token,'getChat',chat_id=dest)
+        reports = destinations(cfg,'reports')
+        if reports:
+            now = brasilia_now()
+            first = (now.date()+dt.timedelta(days=int(now.strftime('%H:%M')>hour))).isoformat()
+            was = destinations(old,'reports')
+            cfg['report_from'] = {
+                k: (first_day(old,k) or first) if was.get(k)==dest and old.get('daily_time')==hour else first
+                for k,dest in reports.items()}
+            cfg['daily_from'] = cfg['report_from'].get('group',cfg['report_from'].get('private'))
         with self.lock:
-            daily = req.get('daily_enabled',self.config.get('daily_enabled',False))
-            hour = req.get('daily_time',self.config.get('daily_time',DEFAULT_DAILY_TIME))
-            if (type(daily) is not bool or not isinstance(hour,str)
-                    or not re.fullmatch(r'(?:[01][0-9]|2[0-3]):[0-5][0-9]',hour)):
-                raise ValueError('Horário inválido.')
-            daily = daily and req['enabled']
-            token = req['token'].strip() or self.config['token']
-            owner = req['owner'].strip()
-            chat = req['chat'].strip() or owner
-            if token and not re.fullmatch(r'[0-9]{5,16}:[a-zA-Z0-9_-]{25,100}',token):
-                raise ValueError('Formato do token inválido.')
-            if ((owner and not re.fullmatch('[1-9][0-9]{0,15}',owner)) or
-                    (chat and chat != owner and not re.fullmatch('-[1-9][0-9]{0,15}',chat))):
-                raise ValueError('Use o ID privado do proprietário e, opcionalmente, um ID de grupo negativo.')
-            # O agendamento local continua editável sem internet para um
-            # destino já validado. Mudanças de credenciais exigem validação.
-            same_bot = (self.config['enabled'] and token==self.config['token']
-                        and owner==self.config['owner'] and chat==self.config['chat'])
-            if req['enabled'] and not same_bot:
-                if not owner or not token:
-                    raise ValueError('Para ativar, informe o ID do proprietário e o token.')
-                tg_api(token,'getMe')
-                tg_api(token,'getChat',chat_id=int(chat))
-            cfg = dict(enabled=req['enabled'],token=token,owner=owner,chat=chat,
-                       daily_enabled=daily,daily_time=hour)
-            if daily:
-                unchanged = all(cfg[k]==self.config.get(k) for k in ('daily_enabled','daily_time','chat'))
-                # Uma ativação à tarde não dispara o relatório da manhã.
-                first = now.date()+dt.timedelta(days=int(now.strftime('%H:%M')>hour))
-                cfg['daily_from'] = (self.config.get('daily_from') if unchanged else None) or first.isoformat()
-            queue = self.outbox(cfg)
-            if self.queue and (not daily or self.config['chat']!=chat):
-                self.queue.cancel_reports()
+            queues = self.outboxes(cfg)
+            alerts = destinations(cfg,'alerts')
+            # Falha na gravação não deve descartar avisos da configuração anterior.
             write_json(self.path,cfg)
-            self.queue = queue
-            self.message = 'Configuração salva.' if queue else 'Envio desativado.'
+            known = {previous[k]:q for k,q in self.queues.items()}
+            known.update({current[k]:q for k,q in queues.items()})
+            for dest,q in known.items():
+                try:
+                    if dest not in reports.values():
+                        q.cancel_reports()
+                    if cfg['enabled'] and dest not in alerts.values():
+                        q.cancel_alerts()
+                except sqlite3.Error as exc:
+                    print('Falha ao limpar fila do Telegram',type(exc).__name__,flush=True)
+            self.queues = queues
+            self.message = 'Configuração salva.' if queues else 'Envio desativado.'
             self.config = cfg
             self.signal.set()
             self.reschedule.set()
+            for event in self.wake.values():
+                event.set()
         return self.public()
+
+    def enqueue(self, keys, body, day=None):
+        added = False
+        for k in keys:
+            try:
+                if self.queues[k].put(body,report_day=day):
+                    self.wake[k].set()
+                    added = True
+            except (OSError,sqlite3.Error) as exc:
+                print('Falha na fila do Telegram',TARGETS[k],type(exc).__name__,flush=True)
+        return added
 
     def schedule_once(self, monitor, now):
         """Registra no máximo um relatório por data local e destino."""
         today = now.date().isoformat()
         with self.lock:
-            c, q = self.config, self.queue
-            if (not q or not c.get('daily_enabled') or today<c['daily_from']
-                    or today<=q.last_day or now.strftime('%H:%M')<c['daily_time']):
+            c = self.config
+            if not c.get('daily_enabled') or now.strftime('%H:%M')<c['daily_time']:
                 return False
-        # O relatório consulta o histórico sem bloquear o bot ou a aquisição.
+            due = [k for k in destinations(c,'reports')
+                   if today>=first_day(c,k) and today>self.queues[k].last_day]
+        if not due:
+            return False
         notice = monitor.daily(1)
         if not isinstance(notice,Notice):
-            return False  # Histórico em inicialização ou temporariamente indisponível.
+            return False
         with self.lock:
-            if self.config is not c:
-                return False
-            return q.put(notice,report_day=today)
+            return self.config is c and self.enqueue(due,notice,today)
 
     def schedule(self, monitor):
         while True:
@@ -1143,72 +1217,94 @@ class Bot:
         c = self.config
         if not c['enabled']:
             raise ValueError('Ative e salve o bot antes de testar.')
-        deliver(c['token'],int(c['chat']), '✅ FM Sentinela  ·  Teste de alertas\n'
-                +stamp()+'\n\n🔔 Canal de notificações conectado.\n'
-                'Consultas no privado do proprietário · /status e /falhas', c['chat']==c['owner'])
-        return self.public()
+        status = {}
+        for k,dest in destinations(c).items():
+            try:
+                deliver(c['token'],dest, '✅ FM Sentinela  ·  Teste de alertas\n'
+                        +stamp()+'\n\n🔔 Canal de notificações conectado.\n'
+                        'Consultas no privado do proprietário · /status e /falhas', k=='private')
+                status[k] = True
+            except (OSError,ValueError):
+                status[k] = False
+        return dict(tests=status)
 
     def emit(self, body):
-        queue = self.queue
-        if queue:
-            queue.put(body)
-        else:
-            print(body,flush=True)
+        with self.lock:
+            if not self.queues:
+                print(body,flush=True)
+            else:
+                self.enqueue(destinations(self.config,'alerts'),body)
+
+    def flush(self, key):
+        with self.lock:
+            cfg = self.config
+            q = self.queues.get(key)
+        if not q:
+            return False
+        dest = destinations(cfg)[key]
+
+        def send(text):
+            if self.config is not cfg:
+                raise InterruptedError()
+            deliver(cfg['token'],dest,text,key=='private')
+
+        return q.flush(send, alerts=key in destinations(cfg,'alerts'),
+                       reports=key in destinations(cfg,'reports'))
+
+    def sender(self, key):
+        # Um chat lento ou bloqueado não impede a entrega no outro.
+        event = self.wake[key]
+        while True:
+            event.clear()
+            try:
+                if self.flush(key):
+                    continue
+                event.wait()
+            except Exception as exc:
+                print('Envio pendente',TARGETS[key],type(exc).__name__,flush=True)
+                event.wait(15)
 
     def watch(self, monitor):
+        for key in TARGETS:
+            threading.Thread(target=self.sender,args=(key,),daemon=True).start()
+        offset, token = 0, None
         while True:
             self.signal.clear()
-            with self.lock:
-                c, q = self.config, self.queue
-            if not q:
+            c = self.config
+            if not c['enabled']:
                 self.signal.wait()
                 continue
-            telegram(monitor, q, c['token'], int(c['owner']), int(c['chat']), self, c)
+            if token != c['token']:
+                token, offset = c['token'], 0
+            try:
+                offset = telegram(monitor, token, int(c['owner']), offset, lambda:self.config is c)
+                if self.config is c:
+                    self.message = 'Conectado ao Telegram.'
+            except Exception as exc:
+                print('Telegram indisponível:',type(exc).__name__,flush=True)
+                if self.config is c:
+                    self.message = 'Falha de comunicação. Nova tentativa em 15 s.'
+                    self.signal.wait(15)
 
 
-def telegram(monitor, queue, token, owner, chat=None, controller=None, cfg=None):
-    def active():
-        return controller is None or controller.config is cfg
-
-    def send(text):
+def telegram(monitor, token, owner, offset=0, active=lambda:True):
+    """Respostas aos comandos vão exclusivamente ao proprietário no privado."""
+    updates = tg_api(token,'getUpdates',offset=offset,timeout=4,allowed_updates=['message'])
+    for u in updates:
         if not active():
-            raise InterruptedError()
-        deliver(token,chat or owner,text,(chat or owner)==owner)
-
-    offset = 0
-    while active():
-        try:
-            queue.flush(send)
-            updates = tg_api(token,'getUpdates',offset=offset,timeout=4,allowed_updates=['message'])
-            for u in updates:
-                if not active():
-                    return
-                offset = u['update_id'] + 1
-                msg = u.get('message', {})
-                if (msg.get('chat', {}).get('id') == owner and
-                        msg.get('from', {}).get('id') == owner and
-                        msg.get('chat', {}).get('type') == 'private' and
-                        msg.get('text', '').startswith('/')):
-                    parts = msg['text'].split()
-                    parts[0] = parts[0].split('@')[0].lower()
-                    result = monitor.command(' '.join(parts))
-                    if not active():
-                        return
-                    if chat and chat != owner:
-                        deliver(token,owner,result,True)
-                    else:
-                        queue.put(result)
-            if controller and active():
-                controller.message = 'Conectado ao Telegram.'
-        except Exception as exc:
-            if not active():
-                return
-            print('Telegram indisponível:', type(exc).__name__, flush=True)
-            if controller:
-                controller.message = 'Falha de comunicação. Nova tentativa em 15 s.'
-                controller.signal.wait(15)
-            else:
-                time.sleep(15)
+            break
+        offset = u['update_id'] + 1
+        msg = u.get('message', {})
+        if (msg.get('chat', {}).get('id') == owner and
+                msg.get('from', {}).get('id') == owner and
+                msg.get('chat', {}).get('type') == 'private' and
+                msg.get('text', '').startswith('/')):
+            parts = msg['text'].split()
+            parts[0] = parts[0].split('@')[0].lower()
+            result = monitor.command(' '.join(parts))
+            if active():
+                deliver(token,owner,result,True)
+    return offset
 
 
 AUDIT_ROUTES = {
@@ -1251,6 +1347,10 @@ def bot_detail(a, b):
             lines.append(label+(' · desativado → ativo' if b[k] else ' · ativo → desativado'))
     if a.get('daily_time',DEFAULT_DAILY_TIME) != b['daily_time']:
         lines.append(f"Horário · {a.get('daily_time',DEFAULT_DAILY_TIME)} → {b['daily_time']}")
+    for kind,label in [('alerts','Alertas'),('reports','Relatório')]:
+        for k,target in TARGETS.items():
+            if (k in routes(a)[kind]) != (k in routes(b)[kind]):
+                lines.append(label+' · '+target+(' ativado' if k in routes(b)[kind] else ' desativado'))
     for k,label in [('owner','Proprietário'), ('chat','Destino'), ('token','Token')]:
         if a[k] != b[k]:
             lines.append(label+' alterado')
@@ -1544,7 +1644,8 @@ def handler(monitor, password, box=None, display=False):
                         self.record('Telegram', bot_detail(before, monitor.bot.config))
                 else:
                     result = monitor.bot.test()
-                    self.record('Teste do bot', 'Mensagem enviada')
+                    for key,ok in result['tests'].items():
+                        self.record('Teste do bot', TARGETS[key], 'Sucesso' if ok else 'Falha')
             except (ValueError, RecursionError) as exc:
                 error = str(exc) if type(exc) == ValueError and not self.path.startswith('/telegram') else 'Dados inválidos.'
                 if self.path.startswith('/telegram') and type(exc) == ValueError:

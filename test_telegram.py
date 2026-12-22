@@ -141,10 +141,8 @@ class Reports(unittest.TestCase):
     def test_report_private_only(self,api,deliver):
         def cmd(uid,kind='private'):
             return dict(update_id=uid,message={'from':{'id':uid},'chat':{'type':kind,'id':uid},'text':'/falhas 2'})
-        api.side_effect=[[cmd(1),cmd(2,'group'),cmd(2)],KeyboardInterrupt()]
-        q=Mock()
-        with patch.object(self.m,'daily',return_value='Resumo') as report, self.assertRaises(KeyboardInterrupt):
-            monitor.telegram(self.m,q,'fake',2,-123)
+        api.return_value=[cmd(1),cmd(2,'group'),cmd(2)]
+        with patch.object(self.m,'daily',return_value='Resumo') as report:
+            self.assertEqual(monitor.telegram(self.m,'fake',2),3)
         report.assert_called_once_with(2)
         deliver.assert_called_once_with('fake',2,'Resumo',True)
-        q.put.assert_not_called()

@@ -23,6 +23,13 @@ button.primary{background:#68eac3;color:#0b2530;border-color:transparent}button:
 .switch input{appearance:none;background:#32455b;padding:0;margin:0;border:none;width:40px;height:23px;border-radius:20px;cursor:pointer}
 .switch input:checked{background:var(--accent)}.switch input:before{content:"";display:block;width:17px;height:17px;margin:3px;border-radius:50%;background:white}
 .switch input:checked:before{transform:translateX(17px);background:#102537}
+.destinations{display:grid;grid-template-columns:minmax(0,1fr) repeat(2,minmax(72px,16%));align-items:center;margin-top:16px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#0c1928}
+.destinations>*{padding:10px 12px}.destinations .col{background:#182a40;font-size:12px;font-weight:650;color:#c1d3e7}
+.destinations .center{text-align:center}.destinations .desc{font-size:14px;font-weight:600}
+.destinations .switch{justify-content:center;margin:0;min-height:48px}
+.destinations input:disabled{opacity:.35;cursor:default}
+#targetHint{font-size:13px;margin-top:9px}
+@media(max-width:520px){.destinations>*{padding:9px 5px}.destinations .desc{font-size:13px;padding-left:10px}}
 .schedule{display:grid;align-items:center;grid-template-columns:minmax(0,1fr) 182px;gap:18px;margin-top:18px;padding:16px 18px;border:1px solid #304559;background:#0d1928;border-radius:12px}
 .schedule .switch{margin:0;font-size:15px;flex-wrap:nowrap}.schedule .switch input{flex-shrink:0}
 .schedule .hint{margin:6px 0 0}.schedule input[type=time]{font-variant-numeric:tabular-nums}
@@ -100,13 +107,13 @@ main nav a{padding:11px 0 12px}
 <div class="row"><h2>Alertas pelo Telegram</h2><span class="badge" id="botState">Carregando</span></div>
 <p id="notify">Use um bot exclusivo criado com @BotFather. Envie /start ao bot no privado. Apenas o proprietário pode consultar /status, /ultimo e /falhas em conversa privada. Use /falhas para ver as ocorrências e a duração nas últimas 24 horas.</p>
 <form id="botForm" autocomplete="off"><fieldset id="botFields" disabled>
-<label class="switch">Enviar alertas e normalizações<input type="checkbox" role="switch" id="enabled"></label>
+<label class="switch">Ativar bot do Telegram<input type="checkbox" role="switch" id="enabled"></label>
 <div class="fields">
 <label class="full">Token do bot<input type="password" maxlength="120" id="token" autocomplete="new-password" spellcheck="false" placeholder="Cole o token do BotFather"></label>
 <label>ID do proprietário<input id="owner" inputmode="numeric" maxlength="16" pattern="[1-9][0-9]{0,15}" placeholder="ID numérico da conta"></label>
-<label>Chat de alertas · opcional<input id="chat" maxlength="17" placeholder="Em branco para receber no privado"></label>
+<label>ID do grupo · opcional<input id="chat" maxlength="17" placeholder="ID negativo do grupo"></label>
 </div>
-<p class="hint">Para um grupo, adicione o bot e informe o ID negativo do grupo. O teste envia uma mensagem ao destino salvo.</p>
+<p class="hint">Para usar o grupo, adicione o bot com permissão para enviar mensagens e fotos. Informe o ID negativo e escolha os destinos abaixo.</p>
 <div class="schedule">
  <div>
   <label class="switch">Relatório diário · últimas 24 h<input type="checkbox" role="switch" id="dailyEnabled" aria-describedby="dailyHint"></label>
@@ -114,6 +121,16 @@ main nav a{padding:11px 0 12px}
  </div>
  <label class="clock">Horário de Brasília<input id="dailyTime" type="time" step="60" required value="08:00" disabled></label>
 </div>
+<div class="destinations" role="group" aria-label="Destinos das notificações">
+ <span class="col">Notificação</span><span class="col center">Privado</span><span class="col center">Grupo</span>
+ <span class="desc">Alertas e normalizações</span>
+ <label class="switch"><input type="checkbox" role="switch" id="alerts_private" aria-label="Alertas e normalizações no privado"></label>
+ <label class="switch"><input type="checkbox" role="switch" id="alerts_group" aria-label="Alertas e normalizações no grupo"></label>
+ <span class="desc">Relatório diário</span>
+ <label class="switch"><input type="checkbox" role="switch" id="reports_private" aria-label="Relatório diário no privado"></label>
+ <label class="switch"><input type="checkbox" role="switch" id="reports_group" aria-label="Relatório diário no grupo"></label>
+</div>
+<p id="targetHint">O teste envia uma mensagem a cada destino ativo após salvar. Os comandos continuam restritos ao privado.</p>
 <div class="actions"><span id="botMsg" role="status"></span><button type="button" id="testBot" disabled>Enviar teste</button><button class="primary">Salvar Telegram</button></div>
 </fieldset></form></section>
 <section id="access" hidden>
@@ -171,7 +188,7 @@ const txt=(id,value)=>$(id).textContent=value
 const report=(id,value,bad=false)=>{$(id).className=bad?'error':'ok';txt(id,value)}
 const date=x=>x?new Date(x).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}):'—'
 async function request(url,body){
- const opts={cache:'no-store',signal:AbortSignal.timeout(body?30000:6000)}
+ const opts={cache:'no-store',signal:AbortSignal.timeout(url==='/telegram'?45000:body?30000:6000)}
  if(body)Object.assign(opts,{method:'POST',headers:{'Content-Type':'application/json','X-FM-Panel':'1'},body:JSON.stringify(body)})
  const res=await (globalThis.fmFetch||fetch)(url,opts)
  const data=await res.json()
@@ -215,16 +232,29 @@ function radioValues(i){
  return {name:$('name'+i).value.trim(),mhz:+mhz,gain:+$('gain'+i).value,
          ppm:+$('ppm'+i).value,window:+$('window'+i).value,agc:$('agc'+i).checked}
 }
+const kinds=['alerts','reports'], targets=['private','group']
+function selectedRoutes(){
+ const selected={}
+ for(const kind of kinds)selected[kind]=targets.filter(k=>$(kind+'_'+k).checked)
+ return selected
+}
 function dailyControls(){
- const enabled=$('enabled').checked
+ const enabled=$('enabled').checked,group=!!$('chat').value.trim()
  const daily=$('dailyEnabled'), time=$('dailyTime')
  daily.disabled=!enabled
  time.disabled=!enabled||!daily.checked
- const destination=$('chat').value.trim()?'no grupo de alertas':'no privado do proprietário'
- txt('dailyHint',!enabled?'Ative o envio de alertas para agendar o relatório.':
-    !daily.checked?'Receba o resumo de falhas e a duração por emissora no mesmo chat dos alertas.':
+ for(const kind of kinds)for(const k of targets){
+  const field=$(kind+'_'+k)
+  if(k==='group'&&!group)field.checked=false
+  field.disabled=!enabled||(kind==='reports'&&!daily.checked)||(k==='group'&&!group)
+ }
+ const {reports}=selectedRoutes()
+ const destination=reports.length===2?'no privado e no grupo':reports.includes('group')?'no grupo':'no privado'
+ txt('dailyHint',!enabled?'Ative o bot para configurar os envios.':
+    !daily.checked?'Ative o relatório para escolher os destinos na tabela.':
     !time.value?'Escolha o horário de envio.':
-    'Envio diário às '+time.value+' '+destination+', mesmo sem falhas. Um relatório por dia.')
+    !reports.length?'Marque pelo menos um destino para o relatório.':
+    'Envio diário às '+time.value+' '+destination+', mesmo sem falhas.')
 }
 function fillBot(data){
  bot=data
@@ -233,6 +263,9 @@ function fillBot(data){
  $('enabled').checked=bot.enabled
  $('owner').value=bot.owner
  $('chat').value=bot.chat===bot.owner?'':bot.chat
+ for(const kind of kinds)for(const k of targets){
+  $(kind+'_'+k).checked=bot.routes?bot.routes[kind].includes(k):k===($('chat').value?'group':'private')
+ }
  $('dailyEnabled').checked=!!bot.daily_enabled
  $('dailyTime').value=bot.daily_time||'08:00'
  dailyControls()
@@ -358,19 +391,30 @@ async function init(){
  $('botForm').oninput=()=>{dailyControls();dirtyBot=true;$('testBot').disabled=true;txt('botMsg','Alterações pendentes')}
  $('botForm').onsubmit=async e=>{
   e.preventDefault()
+  const routes=selectedRoutes()
+  if($('enabled').checked){
+   if(!routes.alerts.length&&!$('dailyEnabled').checked)return report('botMsg','Escolha um destino para alertas ou desative o bot.',true)
+   if($('dailyEnabled').checked&&!routes.reports.length)return report('botMsg','Escolha um destino para o relatório diário.',true)
+  }
   $('botFields').disabled=true
   txt('botMsg','Salvando…')
   try{
    fillBot(await request('/telegram',{token:$('token').value.trim(),enabled:$('enabled').checked,
      owner:$('owner').value.trim(),chat:$('chat').value.trim(),
-     daily_enabled:$('enabled').checked&&$('dailyEnabled').checked,
+     routes,daily_enabled:$('enabled').checked&&$('dailyEnabled').checked,
      daily_time:$('dailyTime').value||bot.daily_time||'08:00'}))
    report('botMsg',bot.daily_enabled?'Relatório diário salvo para as '+bot.daily_time+'.':bot.enabled?'Telegram configurado.':'Envio desativado.')
   }catch(err){report('botMsg',err.message,true)}finally{$('botFields').disabled=false}
  }
  $('testBot').onclick=async()=>{
   $('botFields').disabled=true;txt('botMsg','Enviando…')
-  try{await request('/telegram/test',{});report('botMsg','Mensagem aceita pelo Telegram.')}
+  try{
+   const {tests}=await request('/telegram/test',{})
+   const labels={private:'Privado',group:'Grupo'}
+   const entries=Object.entries(tests)
+   report('botMsg',entries.map(([k,ok])=>labels[k]+(ok?' · enviado':' · falha')).join('  |  '),
+          entries.some(([,ok])=>!ok))
+  }
   catch(err){report('botMsg',err.message,true)}finally{$('botFields').disabled=false}
  }
 }

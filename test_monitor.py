@@ -161,11 +161,10 @@ class Bench(unittest.TestCase):
             return dict(update_id=uid, message={'from': {'id':uid}, 'chat':{'type':kind,'id':chat}, 'text':'/status'})
         data = dict(ok=True, result=[msg(4,3),msg(4,4,'group'),msg(3,3)])
         urlopen.return_value.__enter__.return_value.read.return_value = json.dumps(data).encode()
-        q = Mock()
-        q.flush.side_effect = [None, KeyboardInterrupt]
-        with self.assertRaises(KeyboardInterrupt):
-            app.telegram(self.m, q, 'fake', 3)
-        q.put.assert_called_once()
+        with patch('monitor.deliver') as send:
+            self.assertEqual(app.telegram(self.m, 'fake', 3),4)
+            send.assert_called_once()
+            self.assertEqual(send.call_args.args[1::2],(3,True))
 
 
 if __name__ == '__main__':
