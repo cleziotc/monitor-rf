@@ -50,11 +50,33 @@ sudo systemctl restart monitor-rf.service
 
 ## HDMI exclusivo
 
+O B13 de bancada expôs a Mali em `card0` e o controlador Meson em `card1`. O Xorg tentou usar a Mali como dispositivo principal e terminou com `no screens found`. O painel abriu no monitor Full HD com o driver `modesetting`, `AutoAddGPU` desativado, `AccelMethod` em `none` e o controlador HDMI selecionado por `kmsdev`.
+
+A cada início, o visualizador aguarda o primeiro conector HDMI-A conectado em `/sys/class/drm` e gera `/run/monitor-rf-x/xorg.conf` com a numeração atual. A aquisição continua independente. Para inspecionar a configuração prevista sem abrir o Xorg, execute `sudo bash /usr/local/lib/monitor-rf/screen.sh --config`. Durante a espera por uma tela, o serviço pode aparecer ativo mesmo sem imagem.
+
 Faça esta etapa por SSH após confirmar que consegue reconectar. Exige Linux sem display manager. O script mascara os logins em tty1 a tty6 e a criação automática de terminais virtuais. Habilita o Xorg no VT1 e o visualizador WebKitGTK com conta separada, sem desktop, menus, barra de endereço ou interação de teclado e mouse. O endpoint de vídeo escuta apenas em 127.0.0.1 na porta 8091, sem comandos de escrita. A rede usa outro endpoint com autenticação. Se o visualizador encerrar, o systemd tenta iniciá-lo novamente.
+
+### Instalação nova
 
 ~~~bash
 sudo bash scripts/hdmi.sh enable
 ~~~
+
+### Migrar um teste de bancada em andamento
+
+Use esta alternativa somente se o painel já estiver visível com `/run/fm-teste.conf` e o ajuste temporário `90-teste.conf`. Antes de reiniciar, entre na raiz do código atualizado e mantenha uma segunda conexão SSH confirmada.
+
+~~~bash
+sudo bash scripts/hdmi.sh adopt
+systemctl is-enabled monitor-rf-hdmi.service
+systemctl is-active monitor-rf.service monitor-rf-hdmi.service
+~~~
+
+O comando compara a configuração gerada com a do teste. Se forem diferentes, o comando encerra sem gravar alterações. Se forem idênticas, ele salva o inicializador anterior em `/usr/local/lib/monitor-rf/screen.sh.before-hdmi`, instala o novo, retira o ajuste temporário do systemd e habilita o modo exclusivo. A sessão que já está na tela continua rodando com a configuração de teste até ser encerrada. A atualização por release do painel não instala esse componente de sistema.
+
+Confira o resultado com o monitor ligado ao iniciar o Debian pelo microSD. Essa configuração não altera o U-Boot, a seleção de mídia ou a eMMC. Valide separadamente se o aparelho liga pelo cartão sem pressionar UPDATE.
+
+### Verificação e recuperação
 
 Reinicie em uma janela de manutenção. A inicialização normal deve mostrar somente o painel depois que o Linux assumir o vídeo. Firmware, bootloader, mensagens do kernel e ambiente de recuperação ficam fora do controle da aplicação. O modo de apresentação não bloqueia acesso físico à mídia, inicialização externa ou intervenção no bootloader.
 
