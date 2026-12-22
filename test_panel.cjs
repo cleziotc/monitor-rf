@@ -42,3 +42,37 @@ e.save.onclick().then(()=>{
  assert.equal(e.state1.textContent,'Falha no SDR')
  console.log('Painel OK · DOM simulado')
 })
+
+async function thermalTest(){
+ const t=Date.UTC(2026,11,22,4,0)/1000
+ const cpu={id:'cpu',label:'CPU',current:70400,peak:73000,at:t-10,trips:{passive:85000,hot:95000}}
+ const ddr={id:'ddr',label:'DDR',current:null,peak:null,at:null,trips:{}}
+ const summary={ts:t,saved:true,sensors:[cpu,ddr]}
+ const rows={cpu:[[t-7200,61500,63000,t-7200],[t-60,69000,73000,t-10],[t,70400,70400,t]],ddr:[]}
+ let blob,clicked
+ Object.assign(context,{fetch:async()=>({ok:true,json:async()=>rows}),AbortSignal,Blob,
+  URL:{createObjectURL:b=>{blob=b;return 'blob:test'}},setTimeout:()=>{}})
+ Element.prototype.click=function(){clicked=this.download}
+ e.windowHours.value='24'
+ context.temperatures(summary)
+ await new Promise(resolve=>setImmediate(resolve))
+ assert.match(e.temps.html,/70,4 °C/)
+ assert.match(e.temps.html,/73,0 °C às 00:59/)
+ assert.match(e.temps.html,/Sem leitura/)
+ assert.match(e.plots.html,/3\/1440 min/)
+ assert.match(e.plots.html,/sem amostras/)
+ e.windowHours.value='1'
+ e.windowHours.onchange()
+ assert.match(e.plots.html,/2\/60 min/)
+ assert.doesNotMatch(e.plots.html,/61,5 °C/)
+ e.exportHeat.onclick()
+ assert.equal(clicked,'sentinela-temperaturas.csv')
+ assert.match(await blob.text(),/61,500;63,000/)
+ assert.match(context.sensorCard({...cpu,current:85000}),/Limite passivo atingido/)
+ assert.match(context.sensorCard({...cpu,current:95000}),/sensor danger/)
+ context.temperatures(null)
+ assert.match(e.temps.html,/indisponível/)
+ assert.equal(e.exportHeat.disabled,true)
+ console.log('Temperaturas OK · máximo, horário, gráfico, falhas e CSV')
+}
+thermalTest().catch(err=>{console.error(err);process.exitCode=1})

@@ -1,7 +1,7 @@
 # Monitor RF • FM Sentinela
 
 **Monitor autônomo de recepção FM em Joinville, SC**
-Versão de desenvolvimento **0.3.0-alpha.1** · BTV B13 · Linux ARM64 · dois RTL-SDR Blog V3 · Ethernet · HDMI
+Versão de desenvolvimento **0.3.0-alpha.2** · BTV B13 · Linux ARM64 · dois RTL-SDR Blog V3 · Ethernet · HDMI
 
 O objetivo é responder a duas perguntas de operação. O sinal de cada emissora chega ao ponto de escuta? Há áudio mesmo quando a portadora continua presente? O equipamento acompanha simultaneamente as duas frequências pelo ar, registra alterações de estado e envia alertas e recuperações pelo Telegram. O painel também funciona sem internet.
 
@@ -16,6 +16,7 @@ Cada SDR permanece sintonizado em sua emissora. O projeto dispensa servidor exte
 
 - **HDMI** — o Linux dedicado inicia direto no painel, em tela cheia e apenas para leitura. O cabeçalho informa a URL com o IPv4 obtido pela Ethernet. Se faltar cabo ou DHCP, a tela informa que aguarda um endereço. A aquisição e o painel local usam processos independentes do acesso pela LAN.
 - **Painel na rede** — abra o endereço HTTPS exibido na TV pelo celular ou computador. Cada medidor possui um controle deslizante de nível mínimo e um tempo de disparo de 1 a 300 segundos. Os ajustes são independentes por emissora e sobrevivem a reinicializações.
+- **Temperaturas do BTV** — a tela local e o navegador mostram a leitura atual, o pico das últimas 24 horas e o horário por sensor. Na rede, use os gráficos de 1, 6 ou 24 horas e o CSV para conferir o teste da madrugada. A coleta continua com o navegador fechado.
 - **Telegram** — um bot exclusivo responde ao proprietário no privado. Use `/status` ou `/ultimo` para consultar as últimas leituras dos dois canais. Os alertas ficam em fila local quando falta internet.
 - **Atualizações** — a página da LAN permite consultar releases estáveis deste repositório, instalar uma versão e voltar à anterior. O monitor confere o SHA-256 do pacote e verifica o serviço após a troca.
 
@@ -59,14 +60,14 @@ O repositório contém o software e os serviços para Linux. Não é uma imagem 
 
 ## Estado desta versão
 
-**Alpha de bancada.** A lógica de RF foi exercitada com sinais sintéticos. Os testes locais incluem alarmes, fila de mensagens, HTTP, mudança de endereço, restrições de escrita, verificação do pacote e reversão simulada. Ainda falta validar inicialização gráfica, USB simultânea, consumo, Telegram real e atualização em um B13 físico. A primeira release estável deve aguardar esses ensaios.
+**Alpha de bancada.** A lógica de RF foi exercitada com sinais sintéticos. Os testes locais incluem alarmes, fila de mensagens, HTTP, mudança de endereço, restrições de escrita, verificação do pacote e reversão simulada. No B13 de Joinville, já foram observados boot automático pelo microSD, painel HDMI, painel web e aquisição simultânea. Faltam o teste prolongado com os sensores físicos, a avaliação das desconexões USB, o Telegram real e a atualização estável. A primeira release estável deve aguardar esses ensaios.
 
 | Arquivo | Responsabilidade |
 | --- | --- |
 | [monitor.py](monitor.py) | Alarmes, painel HTTP, bot e fila SQLite |
 | [radio.py](radio.py) | Captura I/Q, demodulação e medidores |
-| [appliance.py](appliance.py) | Ethernet, endereço local e pedidos de atualização |
+| [appliance.py](appliance.py) | Ethernet, sensores térmicos, histórico e pedidos de atualização |
 | [painel.html](painel.html) | Painel compartilhado pela LAN, HDMI e demonstração |
 | [deploy](deploy) | Serviços systemd e tela exclusiva |
 | [scripts](scripts) | Instalação, atualização, empacotamento e publicação |
-| [Notas da versão](docs/releases/v0.3.0-alpha.1.md) | Alterações e escopo da validação |
+| [Notas da versão](docs/releases/v0.3.0-alpha.2.md) | Alterações e escopo da validação |

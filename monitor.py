@@ -295,6 +295,8 @@ def handler(monitor, password, box=None, display=False):
                 return
             if self.path == '/':
                 self.reply(200, html, 'text/html')
+            elif box and not display and self.path == '/thermal':
+                self.reply(200, json.dumps(box.thermal.history, separators=(',', ':')).encode())
             elif self.path == '/state':
                 data = monitor.state()
                 if box:
@@ -368,6 +370,7 @@ def main():
             ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
             ctx.load_cert_chain(args.cert, args.key)
             if box:
+                threading.Thread(target=box.thermal.watch, daemon=True).start()
                 threading.Thread(target=box.watch, args=(handler(monitor,password,box),ctx), daemon=True).start()
             else:
                 server.socket = ctx.wrap_socket(server.socket, server_side=True)

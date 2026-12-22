@@ -25,13 +25,68 @@ html[data-display=on] #feed div{white-space:normal;margin-top:4px;padding-top:4p
 html[data-display=on] #feed div:not(:first-child){display:none}
 @media(min-height:950px){html[data-display=on] body{font-size:18px}html[data-display=on] .metric b,html[data-display=on] .set,html[data-display=on] #feed div{font-size:17px}html[data-display=on] .value,html[data-display=on] #lan{font-size:23px}}
 @media(max-height:800px){html[data-display=on] .metric{padding:.7vh 1.5vw}html[data-display=on] .meter{margin-top:5px;height:11px}html[data-display=on] h1{font-size:22px}html[data-display=on] #lead{display:none}html[data-display=on] .events{margin-top:5px}html[data-display=on] #feed div{font-size:12px}}
+#temps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(355px,100%),1fr));gap:10px 18px;margin-bottom:14px}
+.sensor{display:flex;align-items:center;gap:14px;padding:11px 17px;border:1px solid var(--line);border-radius:12px;background:#101d2c;--heat:#55ddbd}
+.sensor.warning{--heat:var(--amber)}.sensor.danger{--heat:var(--red)}.sensor.missing{--heat:var(--muted)}
+.sensor .reading{color:var(--heat);font:600 22px ui-monospace,monospace;white-space:nowrap;letter-spacing:-1px}
+.sensor svg{width:18px;stroke:var(--heat)}.sensor .name{display:flex;gap:6px;align-items:center;font-weight:700}
+.heat-info{flex:1;min-width:0;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.heat-info b{color:var(--heat)}.heat-bar{height:6px;border-radius:6px;background:#293c52;position:relative;margin-top:6px}
+.heat-bar i{display:block;height:100%;border-radius:6px;background:var(--heat)}.heat-bar em{position:absolute;top:-3px;height:12px;width:2px;background:#edf5ff}
+#thermLog p{font-size:13px;margin:6px 0 12px}
+#thermLog button,#thermLog select{font-size:13px;padding:6px 9px}
+.plot{display:grid;grid-template-columns:46px 1fr;gap:8px;margin-top:14px}
+.plot svg{width:100%;height:100px;display:block;background:#0b1725;border-radius:5px}
+.plot aside,.times{display:flex;justify-content:space-between;color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
+.plot aside{flex-direction:column;text-align:right;height:100px}
+.times{padding:4px 0 0 54px}.plot-title{margin:16px 0 0;gap:5px}
+html[data-display=on] #temps{grid-template-columns:repeat(auto-fit,minmax(0,1fr));margin-bottom:1vh}
+html[data-display=on] .sensor{padding:.8vh 1.4vw}
+html[data-display=on] .heat-info{font-size:clamp(12px,1.4vh,16px)}
+html[data-display=on] .sensor .reading{font-size:clamp(20px,2.45vh,28px)}
+html[data-display=on] .metric{padding-block:1vh}
+html[data-display=on] #feed div{padding-bottom:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html[data-display=on] .fill{transition:none}
+html[data-display=on] .sensor{min-width:0}
+html[data-display=on] .heat-info .row{gap:3px}
+html[data-display=on] #temps:has(>.sensor:nth-child(3)) .sensor{padding-inline:.7vw;gap:.6vw}
+@media(max-height:949px){
+ html[data-display=on] main{padding-block:1vh}
+ html[data-display=on] .metric{padding-block:.6vh}
+ html[data-display=on] .head,html[data-display=on] .events{padding-block:.45vh}
+ html[data-display=on] .head .row+.row{margin-top:0}
+ html[data-display=on] #summary{margin:.5vh 0}
+ html[data-display=on] .meter{margin-top:5px;height:10px}
+ html[data-display=on] .mark{height:18px}
+ html[data-display=on] .range{height:2.35vh}
+ html[data-display=on] .events h2{font-size:14px}
+ html[data-display=on] .events{display:flex;gap:14px;align-items:center}
+ html[data-display=on] #bot{display:none}
+ html[data-display=on] #feed{min-width:0}
+ html[data-display=on] #feed div{padding:0;margin:0;border:0}
+}
+@media(max-width:940px){
+ .sensor{padding:10px 12px;gap:10px}.sensor .reading{font-size:19px}
+ .heat-info .row{gap:3px}
+}
+@media(max-width:500px){
+ .sensor{display:grid;grid-template-columns:auto auto;gap:2px 10px}
+ .sensor .reading{text-align:right}.heat-info{grid-column:1/-1}
+}
 </style></head>
 <body><main>
 <header><div class="left brand"><svg width="31" height="31" viewBox="0 0 32 32" fill="none" stroke="#60e8c4" stroke-width="3" stroke-linecap="round"><path d="M3 13v6m6-11v16m7-21v26m7-20v14m6-9v4"/></svg>FM Sentinela</div><div class="tools"><span class="label">Joinville · SC</span><span id="lan" hidden></span><span id="mode" class="badge warn">Simulação local</span></div></header>
 <div class="row" id="summary"><div><h1>Monitor de transmissão</h1><p id="lead">Dois canais simultâneos · Leituras fictícias</p></div><button id="status">/status</button></div>
+<section id="temps" aria-label="Temperaturas do BTV" hidden></section>
 <div class="grid" id="cards"></div>
 <div class="savebar"><span id="msg" class="muted" role="status"></span><div class="act"><button id="cancel">Desfazer</button><button class="cta" id="save">Salvar limites</button></div></div>
 <section class="events"><div class="row"><h2>Eventos e alertas</h2><small id="bot">Prévia do Telegram</small></div><div id="feed" aria-live="polite"></div></section>
+<section class="events" id="thermLog" hidden>
+ <div class="row"><h2>Temperatura do BTV</h2><div class="tools">
+ <select id="windowHours" aria-label="Período do gráfico"><option value="1">Última hora</option><option value="6">Últimas 6 h</option><option value="24" selected>Últimas 24 h</option></select>
+ <button id="exportHeat" disabled>Baixar CSV · 24 h</button></div></div>
+ <p id="heatNote"></p><div id="plots"></div>
+</section>
 <section class="events" hidden id="updates">
  <h2>Atualizações pelo GitHub</h2>
  <p id="version"></p><p id="updateinfo" role="status"></p>
@@ -45,10 +100,105 @@ const api=document.documentElement.dataset.api==='on'
 const $=id=>document.getElementById(id)
 const display=document.documentElement.dataset.display==='on'
 let currentVersion,waiting=0
+let heat=null, past=null, lastPlot=0, loadingHeat=false
+const degrees=x=>Number.isFinite(x)?(x/1000).toFixed(1).replace('.',',')+' °C':'—'
+const fmtHeat=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
+const heatClock=t=>fmtHeat.format(t*1000)
+const scaleHeat=x=>Math.max(0,Math.min(100,x/1100))+'%'
+const safeLabel=x=>x.replace(/[^a-z0-9_ .-]/gi,'').slice(0,30)
+function sensorCard(s){
+ const x=s.current, t=s.trips
+ const limit=t.passive??t.hot??t.critical
+ let state='',text=limit?(t.passive?'Passivo ':t.hot?'Alto ':'Crítico ')+degrees(limit):'Sem limite informado'
+ if(!Number.isFinite(x)){state='missing';text='Sem leitura'}
+ else if(x>=t.critical){state='danger';text='Crítica'}
+ else if(x>=t.hot){state='danger';text='Alta'}
+ else if(x>=t.passive){state='warning';text='Limite passivo atingido'}
+ const peak=s.at?'Pico 24 h · '+degrees(s.peak)+' às '+heatClock(s.at):'Sem histórico'
+ return `<div class="sensor ${state}">
+ <span class="name"><svg viewBox="0 0 18 26" fill="none" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 14V5a3 3 0 0 1 6 0v9a5.7 5.7 0 1 1-6 0Z"/><path d="M9 9v10"/><circle cx="9" cy="19" r="1.6"/></svg>${safeLabel(s.label)}</span>
+ <span class="reading">${degrees(x)}</span><div class="heat-info">
+ <div class="row"><span class="${s.peak>=limit?'warn':''}">${peak}</span><b>${text}</b></div>
+ <div class="heat-bar" aria-hidden="true"><i style="width:${scaleHeat(x)}"></i>${limit?'<em style="left:'+scaleHeat(limit)+'"></em>':''}</div>
+ </div></div>`
+}
+function temperatures(data){
+ if(data && data.ts===heat?.ts)return
+ heat=data
+ const valid=data?.sensors.length
+ $('temps').hidden=false
+ $('temps').innerHTML=valid?data.sensors.map(sensorCard).join(''):'<small>Temperatura do BTV indisponível</small>'
+ if(display)return
+ $('thermLog').hidden=false
+ if(!valid){
+  $('heatNote').textContent='Aguardando sensores do BTV.'
+  $('plots').replaceChildren();$('exportHeat').disabled=true
+  past=null;lastPlot=0;return
+ }
+ $('heatNote').textContent=(data.saved?'':'Falha ao gravar · histórico em memória. ')+
+  'Leitura a cada 10 s · '+heatClock(data.ts)+' em Joinville. Gráfico e CSV atualizados por minuto. Lacunas indicam minutos sem dados.'
+ if(!loadingHeat && (!past || Math.floor(data.ts/60)!==lastPlot))loadHeat()
+}
+async function loadHeat(){
+ loadingHeat=true
+ const minute=Math.floor(heat.ts/60)
+ try{
+  const res=await fetch('/thermal',{cache:'no-store',signal:AbortSignal.timeout(5000)})
+  if(!res.ok)throw Error()
+  const rows=await res.json()
+  if(!heat)return
+  past=rows;lastPlot=minute
+  $('exportHeat').disabled=!Object.values(rows).some(a=>a.length)
+  drawPlots()
+ }catch(e){
+  past=null;$('plots').textContent='Histórico indisponível. Tentando novamente…'
+  $('exportHeat').disabled=true
+ }finally{loadingHeat=false}
+}
+function drawPlots(){
+ if(!heat||!past)return
+ const count=Number($('windowHours').value)*60,end=lastPlot*60,start=end-(count-1)*60
+ $('plots').innerHTML=heat.sensors.map(s=>{
+  const rows=(past[s.id]||[]).filter(r=>r[0]>=start && r[0]<=end)
+  const label=safeLabel(s.label)
+  if(!rows.length)return '<p>'+label+' · sem amostras no período</p>'
+  const low=Math.min(...rows.map(r=>r[1])), high=Math.max(...rows.map(r=>r[2]))
+  const peak=rows.find(r=>r[2]===high)
+  const limit=s.trips.passive??s.trips.hot??s.trips.critical
+  const bottom=Math.floor((low-2000)/5000)*5,top=Math.max(bottom+15,Math.ceil((high+2000)/5000)*5)
+  const y=x=>100*(top-x/1000)/(top-bottom)
+  const x=t=>((t-start)/60+.5)*1000/count
+  const color=high>=limit?'#ffbd69':'#52e1b4'
+  const series=rows.map(([t,,v],i)=>(i&&t-rows[i-1][0]===60?'L':'M')+x(t).toFixed(2)+' '+y(v).toFixed(2)+'h0.01').join('')
+  const ticks=[start,start+Math.floor(count/2)*60,end].map(t=>'<span>'+heatClock(t)+'</span>').join('')
+  return `<div class="row plot-title"><b>${label} · picos por minuto</b><small>Mín. ${degrees(low)} · Pico ${degrees(high)} às ${heatClock(peak[3])} · ${rows.length}/${count} min</small></div>
+  <div class="plot"><aside><span>${top} °C</span><span>${String((top+bottom)/2).replace(".",",")} °C</span><span>${bottom} °C</span></aside>
+  <svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-label="Picos de temperatura · ${label}" role="img">
+  <path d="M0 50H1000 M250 0V100 M500 0V100 M750 0V100" stroke="#26374b" fill="none"/>
+  ${limit && y(limit)>0 && y(limit)<100?'<path d="M0 '+y(limit)+'H1000" stroke="#ffbd69" stroke-dasharray="5 4"/>':''}
+  <path d="${series}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+  </svg></div><div class="times">${ticks}</div>`
+ }).join('')
+}
+$('windowHours').onchange=drawPlots
+$('exportHeat').onclick=()=>{
+ if(!heat||!past)return
+ const date=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'medium',hourCycle:'h23'})
+ const csv=['Sensor;Minuto (Joinville);Mínima (°C);Máxima (°C);Instante do pico']
+ for(const s of heat.sensors)for(const [m,lo,hi,t] of past[s.id]||[]){
+  csv.push(['BTV '+safeLabel(s.label),date.format(m*1000),...([lo,hi].map(v=>(v/1000).toFixed(3).replace('.',','))),date.format(t*1000)].join(';'))
+ }
+ const link=document.createElement('a')
+ link.download='sentinela-temperaturas.csv'
+ link.href=URL.createObjectURL(new Blob(['\uFEFF'+csv.join('\r\n')],{type:'text/csv;charset=utf-8'}))
+ link.click();setTimeout(()=>URL.revokeObjectURL(link.href),3000)
+}
+
 function boxInfo(box){
  if(!box)return
  if(currentVersion&&currentVersion!==box.version){location.reload();return}
  currentVersion=box.version
+ temperatures(box.thermal)
  $('lan').hidden=false
  $('lan').textContent=box.ip?(box.ready?'https://'+box.ip+':'+box.port:box.ip+' · painel indisponível'):'Ethernet · aguardando IP'
  if(display||!box.updates)return
@@ -179,6 +329,7 @@ async function refresh(){
   $('bot').textContent='Histórico local'
   log=data.log;show(data.channels)
  }catch(e){
+  if(heat)temperatures(null)
   connected=false;$('lan').hidden=true;$('mode').textContent='Sem conexão';$('mode').className='badge bad'
   if(built)show([newChannel(),newChannel()])
  }finally{busy=false}
