@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="pt-BR" data-api="off" data-display="off">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FM Sentinela • Joinville</title>
+<style>
+*{box-sizing:border-box}body{background:#09111c;color:#eff5ff;font:14px/1.45 system-ui,-apple-system,sans-serif;--muted:#a1b4c9;--line:#27364a;--green:#52e1b4;--amber:#ffbd69;--red:#ff8089;margin:0}
+main{max-width:1120px;margin:auto;padding:20px 25px 36px}header,.row,.left,.tools,.act{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.row,header{justify-content:space-between}header{border-bottom:1px solid var(--line);padding-bottom:17px}.brand{font-size:18px;font-weight:720;letter-spacing:-.4px}.label,.badge,.tag{font-size:11px;font-weight:700;letter-spacing:1.1px;text-transform:uppercase;color:var(--muted)}.badge,.tag{padding:5px 9px;border-radius:6px;letter-spacing:.5px;background:#1c3042}.ok{color:var(--green)}.warn{color:var(--amber)}.bad{color:var(--red)}.badge.warn{background:#3b2d1c}.badge.ok{background:#14352f}.badge.bad{background:#452330}h1,h2,p{margin:0}h1{font-size:clamp(24px,3.2vw,32px);letter-spacing:-1.1px}h2{font-size:22px;letter-spacing:-.6px}p,small,.muted{color:var(--muted)}small{font-size:12px}button,select,input{font:inherit;color:inherit}button,select,input[type=number]{border:1px solid #384d66;background:#17263a;border-radius:8px;padding:9px 12px}button{font-weight:600;cursor:pointer}button:hover,select:hover{border-color:#6da3d4}button:disabled{opacity:.6;cursor:default}.cta{background:#68eac3;color:#0b2530;border-color:transparent}#summary{margin:21px 0 17px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}.card,.events{border:1px solid var(--line);background:#101d2c;border-radius:16px;overflow:hidden}.card{border-top:3px solid var(--color)}.head{padding:18px 21px 15px;background:linear-gradient(105deg,#18293c,#122032)}.freq{color:var(--color);font:600 23px ui-monospace,monospace}.freq small{color:inherit;font-size:13px}.head .row+.row{margin-top:6px}.scenario{margin-top:14px;display:flex;align-items:center;justify-content:space-between;gap:10px}.scenario select{flex:1;max-width:210px;padding:6px 8px;font-size:13px}.metric{padding:14px 21px 12px;border-top:1px solid var(--line)}.metric b{font-size:15px}.value{font:600 18px ui-monospace,monospace;letter-spacing:-.5px}.value small{font-size:12px}.meter{height:14px;background:#25374b;position:relative;margin-top:10px;border-radius:3px}.meter:after,.fill{position:absolute;inset:0}.meter:after{content:'';background:repeating-linear-gradient(to right,transparent 0,transparent calc(2% - 2px),#101d2c calc(2% - 2px),#101d2c 2%)}.fill{background:var(--color);width:0;transition:width .2s linear}.meter.low .fill{background:var(--amber)}.meter.alarm .fill{background:var(--red)}.mark{position:absolute;top:-4px;width:2px;height:22px;z-index:1;background:#f8fbff;box-shadow:0 0 3px #071223}.range{width:calc(100% + 18px);height:27px;display:block;margin:1px -9px 0;appearance:none;-webkit-appearance:none;cursor:pointer;background:transparent}.range::-webkit-slider-runnable-track{height:3px;background:#475c73;border-radius:3px;margin:0}.range::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;background:#f4f8ff;width:16px;height:16px;border:2px solid #27384d;border-radius:50%;margin-top:-6.5px;box-shadow:0 0 0 1px #aec0d7}.range::-moz-range-track{height:3px;background:#475c73}.range::-moz-range-thumb{background:white;border:2px solid #27384d;border-radius:50%;width:14px;height:14px}.set{font-size:13px;color:var(--muted);gap:5px}.set output{color:#edf4fd;font-variant-numeric:tabular-nums}.set input{width:63px;padding:4px 5px;text-align:center;font-weight:650;color:#f5f8ff;appearance:textfield;-moz-appearance:textfield}.set label{display:flex;gap:6px;align-items:center}.notice{font-size:12px;line-height:1.4;letter-spacing:0}.events{margin-top:16px;padding:16px 21px}.events h2{font-size:17px}#feed{max-height:260px;overflow:auto}#feed div{padding:10px 0;border-top:1px solid var(--line);white-space:pre-line;font-size:13px}#feed div:first-child{margin-top:10px}footer{margin-top:12px;font-size:12px;color:var(--muted)}.savebar{margin-top:14px;display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:space-between}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--amber);outline-offset:2px}.hint{color:var(--muted);font-size:12px}.act{gap:6px}[hidden]{display:none!important}
+@media(max-width:820px){main{padding:15px 12px}.grid{gap:12px}.metric,.head,.events{padding-left:14px;padding-right:14px}.set{font-size:12px}h2{font-size:19px}.freq{font-size:20px}.set input{width:48px}.metric b{font-size:14px}}
+@media(max-width:710px){.grid{grid-template-columns:1fr}.tools{gap:6px}header .label{display:none}#summary{margin:14px 0}#summary p{font-size:13px}.savebar{align-items:stretch}.savebar button{flex:1}.savebar span{width:100%}.set input{width:53px}.range{height:34px}.badge{font-size:10px}.head{padding-top:14px}.metric{padding-top:12px}.notice{font-size:11px}}
+#lan{font:600 16px ui-monospace,monospace;color:#81dfc8;overflow-wrap:anywhere}
+#updates p{margin:8px 0 12px}
+html[data-display=on] .savebar,html[data-display=on] #status,html[data-display=on] footer,html[data-display=on] #updates{display:none}
+html[data-display=on] body{cursor:none;user-select:none;overflow:hidden}
+html[data-display=on] main{max-width:95vw;padding:2vh 2vw}
+html[data-display=on] .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+html[data-display=on] .metric{padding:1.3vh 1.6vw}
+html[data-display=on] .range{height:2.7vh;opacity:1}
+html[data-display=on] .set input{opacity:1;padding:1px;color:inherit;border:none;background:transparent;width:35px}
+html[data-display=on] #summary{margin:1.2vh 0}
+html[data-display=on] .head{padding:1vh 1.6vw}
+html[data-display=on] header{padding-bottom:1vh}
+html[data-display=on] .events{margin-top:1.2vh;padding:1vh 1.6vw}
+html[data-display=on] #feed div{white-space:normal;margin-top:4px;padding-top:4px}
+html[data-display=on] #feed div:not(:first-child){display:none}
+@media(min-height:950px){html[data-display=on] body{font-size:18px}html[data-display=on] .metric b,html[data-display=on] .set,html[data-display=on] #feed div{font-size:17px}html[data-display=on] .value,html[data-display=on] #lan{font-size:23px}}
+@media(max-height:800px){html[data-display=on] .metric{padding:.7vh 1.5vw}html[data-display=on] .meter{margin-top:5px;height:11px}html[data-display=on] h1{font-size:22px}html[data-display=on] #lead{display:none}html[data-display=on] .events{margin-top:5px}html[data-display=on] #feed div{font-size:12px}}
+</style></head>
+<body><main>
+<header><div class="left brand"><svg width="31" height="31" viewBox="0 0 32 32" fill="none" stroke="#60e8c4" stroke-width="3" stroke-linecap="round"><path d="M3 13v6m6-11v16m7-21v26m7-20v14m6-9v4"/></svg>FM Sentinela</div><div class="tools"><span class="label">Joinville · SC</span><span id="lan" hidden></span><span id="mode" class="badge warn">Simulação local</span></div></header>
+<div class="row" id="summary"><div><h1>Monitor de transmissão</h1><p id="lead">Dois canais simultâneos · Leituras fictícias</p></div><button id="status">/status</button></div>
+<div class="grid" id="cards"></div>
+<div class="savebar"><span id="msg" class="muted" role="status"></span><div class="act"><button id="cancel">Desfazer</button><button class="cta" id="save">Salvar limites</button></div></div>
+<section class="events"><div class="row"><h2>Eventos e alertas</h2><small id="bot">Prévia do Telegram</small></div><div id="feed" aria-live="polite"></div></section>
+<section class="events" hidden id="updates">
+ <h2>Atualizações pelo GitHub</h2>
+ <p id="version"></p><p id="updateinfo" role="status"></p>
+ <div class="tools"><button data-act="check">Verificar versões</button><button data-act="install" disabled>Instalar versão</button><button data-act="rollback" disabled>Voltar à anterior</button></div>
+</section>
+<footer>O traço branco indica o limite mínimo. Cada temporizador exige leituras consecutivas abaixo do limite. RF em dBFS e níveis do MPX em dBr relativos a 75 kHz. O medidor de RDS estima a energia na faixa de 57 kHz, sem verificar os dados transmitidos.</footer>
+</main>
+<script>
+'use strict'
+const api=document.documentElement.dataset.api==='on'
+const $=id=>document.getElementById(id)
+const display=document.documentElement.dataset.display==='on'
+let currentVersion,waiting=0
+function boxInfo(box){
+ if(!box)return
+ if(currentVersion&&currentVersion!==box.version){location.reload();return}
+ currentVersion=box.version
+ $('lan').hidden=false
+ $('lan').textContent=box.ip?(box.ready?'https://'+box.ip+':'+box.port:box.ip+' · painel indisponível'):'Ethernet · aguardando IP'
+ if(display||!box.updates)return
+ const u=box.updates, locked=Date.now()<waiting||u.busy
+ $('updates').hidden=false
+ $('version').textContent='Instalada v'+box.version+(u.latest?' · GitHub '+u.latest:'')
+ $('updateinfo').textContent=Date.now()<waiting?'Pedido enviado…':u.message
+ for(const b of document.querySelectorAll('[data-act]')){
+  const act=b.dataset.act
+  b.disabled=!!locked||(act==='install'&&!u.available)||(act==='rollback'&&!u.previous)
+  b.onclick=async()=>{
+   if(act!=='check'&&!confirm((act==='install'?'Instalar '+u.latest:'Voltar à versão anterior')+'? A aquisição será interrompida durante o reinício do serviço.'))return
+   try{
+    const r=await fetch('/update/'+act,{method:'POST',headers:{'X-FM-Panel':'1'}})
+    if(!r.ok)throw Error()
+    waiting=Date.now()+2000;boxInfo(box)
+   }catch(e){alert('Pedido recusado. Confira o serviço de atualização.')}
+  }
+ }
+}
+const specs={audio:['Áudio L+R',-65,0,'dBr'],rf:['Sinal de RF',-85,0,'dBFS'],pilot:['Piloto · 19 kHz',-65,-10,'dBr'],rds:['RDS · 57 kHz',-75,-15,'dBr']}
+const keys=Object.keys(specs), clone=x=>JSON.parse(JSON.stringify(x))
+const names=['Classic Pan','Jovem Pan']
+const initial=names.map((name,i)=>({name,mhz:i?91.1:88.3,limits:{audio:-35,rf:-36,pilot:-30,rds:-44},delays:{audio:10,rf:3,pilot:5,rds:10}}))
+const stamp=()=>new Date().toLocaleTimeString('pt-BR')
+const empty=()=>Object.fromEntries(keys.map(k=>[k,0]))
+const newChannel=()=>({active:{},below:empty(),good:empty(),silent:0,at:null,m:null,error:null})
+const channels=[newChannel(),newChannel()]
+let rows=clone(initial), built=false, dirty=false, log=[], preview='', last=[], connected=false, busy=false, live=false
+const pct=(k,x)=>Math.max(0,Math.min(100,100*(x-specs[k][1])/(specs[k][2]-specs[k][1])))+'%'
+function info(t,c='muted'){$('msg').textContent=t;$('msg').className=c}
+function fillInputs(){
+ rows.forEach((r,i)=>keys.forEach(k=>{
+  $(i+k+'limit').value=r.limits[k];$(i+k+'time').value=r.delays[k];mark(i,k)
+ }))
+ dirty=false
+}
+function mark(i,k){
+ const s=i+k, x=+$(s+'limit').value
+ $(s+'out').textContent=x+' '+specs[k][3]
+ $(s+'mark').style.left='calc('+pct(k,x)+' - 1px)'
+}
+function build(){
+ $('cards').innerHTML=rows.map((r,i)=>`<section class="card" style="--color:${i?'#78bafd':'#51e0b8'}">
+ <div class="head"><div class="row"><span class="label">RTL-SDR V3 &nbsp; / &nbsp; 0${i+1}</span><span class="badge" id="state${i}">Iniciando</span></div>
+ <div class="row"><h2>${names[i]}</h2><span class="freq">${i?'91,1':'88,3'} <small>MHz</small></span></div>
+ ${api?'<small id="at'+i+'"></small>':`<label class="scenario"><small>Simular</small><select id="scene${i}"><option value="ok">Sinal normal</option><option value="low">Áudio baixo</option><option value="silence">Silêncio</option><option value="rf">RF baixa</option><option value="pilot">Sem piloto</option><option value="rds">RDS baixo</option><option value="usb">SDR desconectado</option></select></label>`}</div>
+ ${keys.map(k=>{let s=i+k,[n,min,max,u]=specs[k];return `<div class="metric">
+ <div class="row"><b>${n}</b><span class="notice" id="${s}note"></span><span class="value" id="${s}value">—</span></div>
+ <div class="meter" id="${s}meter"><div class="fill" id="${s}fill"></div><div class="mark" id="${s}mark"></div></div>
+ <input aria-label="${names[i]} · Limite de ${n} em ${u}" type="range" class="range" min="${min}" max="${max}" step="1" id="${s}limit">
+ <div class="row set"><span>Limite &nbsp;<output id="${s}out"></output></span><label>Disparar após <input aria-label="${names[i]} · Tempo de ${n}" type="number" min="1" max="300" step="1" required inputmode="numeric" id="${s}time"> s</label></div></div>`}).join('')}</section>`).join('')
+ rows.forEach((r,i)=>keys.forEach(k=>{
+  for(let suffix of ['limit','time'])$(i+k+suffix).oninput=()=>{mark(i,k);dirty=true;info('Alterações pendentes. Salve para aplicar.','warn')}
+ }))
+ fillInputs();built=true
+ if(display)document.querySelectorAll('input,button,select').forEach(el=>el.disabled=true)
+}
+function paintFeed(){
+ let items=preview?[preview,...log]:log
+ if(!items.length)items=['Nenhum alerta registrado.']
+ if($('feed').dataset.key===JSON.stringify(items))return
+ $('feed').dataset.key=JSON.stringify(items);$('feed').replaceChildren()
+ items.forEach(t=>{let d=document.createElement('div');d.textContent=t;$('feed').append(d)})
+}
+function show(cs){
+ last=cs
+ cs.forEach((c,i)=>{
+  const alarm=Object.keys(c.active).length>0, pending=Object.values(c.below).some(v=>v>0)
+  let state=$('state'+i)
+  state.textContent=c.error?'Falha no SDR':!c.m?'Aguardando':alarm?'Alerta':pending?'Em contagem':'Normal'
+  state.className='badge '+(c.error||alarm?'bad':pending||!c.m?'warn':'ok')
+  if(api)$('at'+i).textContent=c.error||c.at||'Sem leitura'
+  keys.forEach(k=>{
+   let s=i+k, mute=k!=='rf'&&(c.below.rf||c.active.rf), v=c.m&&!mute?c.m[k]:null
+   $(s+'value').textContent=v===null?'—':(v < specs[k][1]?'≤ '+specs[k][1]:v.toFixed(1).replace('.',','))+' '+specs[k][3]
+   $(s+'fill').style.width=v===null?'0%':pct(k,v)
+   $(s+'meter').className='meter '+(c.active[k]?'alarm':c.below[k]?'low':'')
+   const note=$(s+'note')
+   note.textContent=mute?'RF baixa':!c.m?'':c.active[k]?'Alarme':c.below[k]?Math.floor(c.below[k])+' / '+rows[i].delays[k]+' s':''
+   note.className='notice '+(c.active[k]?'bad':'warn')
+  })
+ })
+ paintFeed()
+}
+function event(i,t){preview='';log.unshift(stamp()+' · '+names[i]+' · '+t);log.length=Math.min(log.length,30)}
+function tick(){
+ channels.forEach((c,i)=>{
+  const scene=$('scene'+i).value,r=rows[i]
+  if(scene==='usb'){
+   if(!c.error)event(i,'Falha do receptor USB')
+   c.error='Sem SDR';c.m=null;c.good=empty();c.below=empty();c.silent=0;return
+  }
+  if(c.error)event(i,'Leituras retomadas')
+  c.error=null;c.at=stamp()
+  const a=()=>Math.random()-.5
+  const m=c.m={rf:-20-i*3+a(),audio:-13+a()*12,pilot:-24+a(),rds:-37+a()*2}
+  if(scene==='silence')m.audio=-59
+  if(scene==='low')m.audio=-42+a()*2
+  if(['rf','pilot','rds'].includes(scene))m[scene]=specs[scene][1]+2
+  for(let k of ['rf','audio','pilot','rds']){
+   if(k!=='rf'&&(m.rf<r.limits.rf||c.active.rf)){c.below[k]=c.good[k]=c.silent=0;continue}
+   let low=m[k]<r.limits[k], d=r.delays[k]
+   c.below[k]=low?c.below[k]+.25:0;c.good[k]=m[k]>=r.limits[k]+1?c.good[k]+.25:0
+   if(k==='audio')c.silent=low&&m[k]<=-50?c.silent+.25:0
+   const quiet=k==='audio'&&c.silent>=d
+   if((!c.active[k]&&c.below[k]>=d)||(quiet&&c.active[k]!=='Possível silêncio')){
+    c.active[k]=quiet?'Possível silêncio':k==='audio'?'Áudio baixo':specs[k][0]+' abaixo do limite'
+    event(i,c.active[k]+' por '+d+' s · '+m[k].toFixed(1)+' '+specs[k][3]+' · limite '+r.limits[k]+' '+specs[k][3])
+   }else if(c.active[k]&&c.good[k]>=2){event(i,'Normalizado · '+specs[k][0]);delete c.active[k]}
+  }
+ })
+ show(channels)
+}
+async function refresh(){
+ if(busy)return
+ busy=true
+ try{
+  const res=await fetch('/state',{cache:'no-store',signal:AbortSignal.timeout(3000)})
+  if(!res.ok)throw Error()
+  const data=await res.json();boxInfo(data.box)
+  if(!built){rows=data.rows;build()}
+  else if(!dirty&&JSON.stringify(rows)!==JSON.stringify(data.rows)){rows=data.rows;fillInputs()}
+  live=data.live;connected=true
+  $('mode').textContent=live?'Ethernet · RF real':'Servidor · simulação'
+  $('mode').className='badge '+(live?'ok':'warn')
+  $('lead').textContent='Dois receptores · Aquisição simultânea'
+  $('bot').textContent='Histórico local'
+  log=data.log;show(data.channels)
+ }catch(e){
+  connected=false;$('lan').hidden=true;$('mode').textContent='Sem conexão';$('mode').className='badge bad'
+  if(built)show([newChannel(),newChannel()])
+ }finally{busy=false}
+}
+$('cancel').onclick=()=>{if(built){fillInputs();info('Valores salvos restaurados.')}}
+$('save').onclick=async()=>{
+ if(!built||(api&&!connected))return info('Sem conexão com o monitor.','bad')
+ let next=clone(rows)
+ for(let i of [0,1])for(let k of keys){
+  let time=$(i+k+'time')
+  if(!time.reportValidity())return
+  next[i].limits[k]=+$(i+k+'limit').value
+  next[i].delays[k]=+time.value
+ }
+ if(api){
+  try{
+   const result=await fetch('/limits',{method:'POST',headers:{'Content-Type':'application/json','X-FM-Panel':'1'},body:JSON.stringify(next.map(({limits,delays})=>({limits,delays}))),signal:AbortSignal.timeout(4000)})
+   if(!result.ok)throw Error()
+  }catch(e){return info('Não foi possível salvar no equipamento.','bad')}
+ }else{
+  next.forEach((r,i)=>keys.forEach(k=>{
+   if(r.limits[k]!==rows[i].limits[k]||r.delays[k]!==rows[i].delays[k]){
+    channels[i].below[k]=channels[i].good[k]=0;if(k==='audio')channels[i].silent=0
+   }
+  }))
+ }
+ rows=next;fillInputs()
+ let note=api?'Limites aplicados no equipamento.':'Limites salvos neste navegador.'
+ if(!api)try{localStorage.setItem('fm2',JSON.stringify(rows))}catch(e){note='Limites aplicados nesta sessão.'}
+ info(note,'ok')
+}
+$('status').onclick=()=>{
+ if(!built||(api&&!connected))return info('Sem conexão com o monitor.','bad')
+ preview=(live?'':'SIMULAÇÃO · ')+'/status\n'+last.map((c,i)=>names[i]+' · '+(c.at||'')+'\n'+(c.error||keys.map(k=>specs[k][0]+' '+$(i+k+'value').textContent+' '+$(i+k+'note').textContent).join('  ·  '))).join('\n\n')
+ paintFeed();$('feed').scrollTop=0;$('feed').scrollIntoView({behavior:'smooth',block:'nearest'})
+}
+if(api){refresh();setInterval(refresh,500)}
+else{
+ try{
+  let stored=JSON.parse(localStorage.getItem('fm2'))
+  if(stored?.length===2&&stored.every(r=>keys.every(k=>Number.isInteger(r.limits[k])&&Number.isInteger(r.delays[k]))))rows=stored
+ }catch(e){}
+ build();info('Escolha uma falha para testar os alarmes.');tick();setInterval(tick,250)
+}
+</script></body></html>

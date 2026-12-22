@@ -1,0 +1,72 @@
+# Monitor RF • FM Sentinela
+
+**Monitor autônomo de recepção FM em Joinville, SC**
+Versão de desenvolvimento **0.3.0-alpha.1** · BTV B13 · Linux ARM64 · dois RTL-SDR Blog V3 · Ethernet · HDMI
+
+O objetivo é responder a duas perguntas de operação. O sinal de cada emissora chega ao ponto de escuta? Há áudio mesmo quando a portadora continua presente? O equipamento acompanha simultaneamente as duas frequências pelo ar, registra alterações de estado e envia alertas e recuperações pelo Telegram. O painel também funciona sem internet.
+
+| Canal | Emissora | Frequência | Receptor |
+| --- | --- | ---: | --- |
+| 01 | Classic Pan | 88,3 MHz | RTL-SDR V3 dedicado |
+| 02 | Jovem Pan | 91,1 MHz | RTL-SDR V3 dedicado |
+
+Cada SDR permanece sintonizado em sua emissora. O projeto dispensa servidor externo, Proxmox, Zabbix e Wi-Fi. Uma falha de recepção neste ponto, isoladamente, não comprova que o transmissor saiu do ar.
+
+## Experiência de operação
+
+- **HDMI** — o Linux dedicado inicia direto no painel, em tela cheia e apenas para leitura. O cabeçalho informa a URL com o IPv4 obtido pela Ethernet. Se faltar cabo ou DHCP, a tela informa que aguarda um endereço. A aquisição e o painel local usam processos independentes do acesso pela LAN.
+- **Painel na rede** — abra o endereço HTTPS exibido na TV pelo celular ou computador. Cada medidor possui um controle deslizante de nível mínimo e um tempo de disparo de 1 a 300 segundos. Os ajustes são independentes por emissora e sobrevivem a reinicializações.
+- **Telegram** — um bot exclusivo responde ao proprietário no privado. Use `/status` ou `/ultimo` para consultar as últimas leituras dos dois canais. Os alertas ficam em fila local quando falta internet.
+- **Atualizações** — a página da LAN permite consultar releases estáveis deste repositório, instalar uma versão e voltar à anterior. O monitor confere o SHA-256 do pacote e verifica o serviço após a troca.
+
+## O que cada alarme significa
+
+| Medidor | Ponto de partida | Persistência | Objetivo |
+| --- | ---: | ---: | --- |
+| Áudio L+R | −35 dBr | 10 s | Detectar nível baixo ou possível silêncio |
+| RF | −36 dBFS | 3 s | Detectar perda de sinal no receptor |
+| Piloto de 19 kHz | −30 dBr | 5 s | Detectar queda do piloto estéreo |
+| Faixa de RDS em 57 kHz | −44 dBr | 10 s | Detectar queda da energia na faixa da subportadora |
+
+Os limites iniciais exigem calibração no local. Dez segundos correspondem a 40 blocos consecutivos de 250 ms. Se o áudio voltar antes do disparo, a contagem recomeça. Para encerrar um alarme, o nível precisa superar o limite em pelo menos 1 dB durante 2 segundos. RF baixa suspende os alarmes derivados daquele canal. Uma falha de aquisição USB gera um aviso sobre o receptor.
+
+As leituras são relativas. O medidor de RDS não decodifica PI, PS nem RadioText. A presença de energia nessa faixa não comprova que os dados sejam válidos. O projeto não substitui instrumentação calibrada para medir intensidade de campo ou desvio de pico.
+
+## Como experimentar
+
+Baixe o projeto e abra [painel.html](painel.html) no navegador, fora do visualizador de código do GitHub. Selecione **Silêncio** na Classic Pan, aguarde dez segundos e volte para **Sinal normal**. A demonstração usa dados fictícios, sem acesso ao SDR ou ao Telegram.
+
+Para executar a bancada em Linux com Python 3.11 ou superior, use a raiz do projeto.
+
+~~~bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m unittest discover -p 'test_*.py' -v
+python monitor.py
+~~~
+
+O servidor de simulação atende em http://127.0.0.1:8080. Para testes com os dois SDRs, consulte [Bancada e calibração](docs/bancada.md).
+
+## Instalação dedicada
+
+O repositório contém o software e os serviços para Linux. Não é uma imagem de firmware do B13. Primeiro valide o boot externo, HDMI, Ethernet, refrigeração e as duas USB na revisão da sua placa. Preserve a eMMC durante a bancada.
+
+1. Siga [Instalação no BTV B13](docs/instalacao.md) para configurar Ethernet, HTTPS e o bot.
+2. Confira o acesso de manutenção por SSH antes de ativar o HDMI exclusivo. O modo dedicado desativa os logins locais de vídeo.
+3. Calibre com as antenas e os ganhos definitivos, valide as notificações e execute o ensaio prolongado.
+4. Consulte [Atualizações e reversão](docs/atualizacoes.md) para provisionar a leitura do repositório privado e preparar novas versões.
+
+## Estado desta versão
+
+**Alpha de bancada.** A lógica de RF foi exercitada com sinais sintéticos. Os testes locais incluem alarmes, fila de mensagens, HTTP, mudança de endereço, restrições de escrita, verificação do pacote e reversão simulada. Ainda falta validar inicialização gráfica, USB simultânea, consumo, Telegram real e atualização em um B13 físico. A primeira release estável deve aguardar esses ensaios.
+
+| Arquivo | Responsabilidade |
+| --- | --- |
+| [monitor.py](monitor.py) | Alarmes, painel HTTP, bot e fila SQLite |
+| [radio.py](radio.py) | Captura I/Q, demodulação e medidores |
+| [appliance.py](appliance.py) | Ethernet, endereço local e pedidos de atualização |
+| [painel.html](painel.html) | Painel compartilhado pela LAN, HDMI e demonstração |
+| [deploy](deploy) | Serviços systemd e tela exclusiva |
+| [scripts](scripts) | Instalação, atualização, empacotamento e publicação |
+| [Notas da versão](docs/releases/v0.3.0-alpha.1.md) | Alterações e escopo da validação |
