@@ -1,4 +1,6 @@
 """Saída HDMI local e serviço da Ethernet, independentes da aquisição."""
+import contextlib
+import queue
 from http.server import ThreadingHTTPServer
 import ipaddress
 import json
@@ -86,7 +88,7 @@ class Temperatures:
                 for m, key, low, high, peak in db.execute(
                         'SELECT * FROM thermal WHERE minute BETWEEN ? AND ?', (minute-1439, minute)):
                     self.merge((m, key), low, high, peak)
-            db.execute('DELETE FROM thermal WHERE minute <= ?', (minute-1440,))
+            db.execute('DELETE FROM thermal WHERE minute <= ?', (minute-DAYS*1440,))
             db.executemany('INSERT OR REPLACE INTO thermal VALUES(?,?,?,?,?)',
                            [(*k, *self.buckets[k]) for k in self.pending])
         self.loaded = True
@@ -202,3 +204,181 @@ class Appliance:
                     except OSError as exc:
                         print('Painel Ethernet indisponível', type(exc).__name__, flush=True)
             time.sleep(3)
+
+
+# A aquisição apenas enfileira dados. Um gravador separado agrupa os blocos
+# recebidos e faz uma transação por lote, inclusive sem clientes conectados.
+DAYS = 90
+METRICS = ('rf', 'audio', 'pilot', 'rds', 'rds_raw', 'rds_floor', 'clip')
+CLASSES = ('alert', 'fault', 'recovery')
+PERIODS = (1, 6, 24, 168, 720, 2160)
+
+
+class History:
+    def __init__(self, path, thermal=None):
+        self.path = path
+        self.thermal = thermal
+        self.queue = queue.Queue(maxsize=8192)
+        self.dropped = 0
+        self.error = None
+        self.pending = {}
+        self.events = []
+        self.last_write = self.last_prune = 0
+        self.first_data = False
+        self.initialized = False
+        self.readers = threading.BoundedSemaphore(2)
+
+    def append(self, channel, preset, values=None, event=None):
+        try:
+            self.queue.put_nowait((int(time.time()), channel, preset['name'],
+                                   preset['mhz'], values, event))
+        except queue.Full:
+            self.dropped += 1
+
+    def collect(self, record):
+        ts, slot, name, mhz, values, event = record
+        if event:
+            self.events.append((ts, slot, name, mhz, *event))
+            return
+        key = (ts//60, slot, name, mhz)
+        if key not in self.pending:
+            self.pending[key] = [[None, None, 0., 0] for _ in METRICS]
+        for stat, value in zip(self.pending[key], values):
+            if value is not None:
+                stat[0] = min(stat[0], value) if stat[3] else value
+                stat[1] = max(stat[1], value) if stat[3] else value
+                stat[2] += value
+                stat[3] += 1
+
+    def flush(self, now):
+        columns, merge = [], []
+        for k in METRICS:
+            columns.extend([k+'_lo REAL', k+'_hi REAL', k+'_total REAL', k+'_n INTEGER'])
+            for suffix, op in (('_lo','min'), ('_hi','max')):
+                col = k + suffix
+                merge.append(f'{col}=coalesce({op}({col},excluded.{col}),{col},excluded.{col})')
+            for suffix in ('_total','_n'):
+                col = k + suffix
+                merge.append(f'{col}={col}+excluded.{col}')
+        prune = not self.initialized or now//60 != self.last_prune
+        with contextlib.closing(sqlite3.connect(self.path, timeout=2)) as db, db:
+            if not self.initialized:
+                db.execute('PRAGMA journal_mode=WAL')
+                db.executescript('''
+                    CREATE TABLE IF NOT EXISTS stations(
+                        id INTEGER PRIMARY KEY, slot INTEGER, name TEXT, mhz REAL,
+                        UNIQUE(slot,name,mhz));
+                    CREATE TABLE IF NOT EXISTS events(
+                        id INTEGER PRIMARY KEY, ts INTEGER, station INTEGER,
+                        metric TEXT, kind TEXT, detail TEXT);
+                    CREATE INDEX IF NOT EXISTS by_time ON events(ts);
+                    CREATE INDEX IF NOT EXISTS by_station ON events(station,ts);
+                    CREATE TABLE IF NOT EXISTS readings(
+                        minute INTEGER, station INTEGER, '''+','.join(columns)+''',
+                        PRIMARY KEY(station,minute)) WITHOUT ROWID;
+                    CREATE INDEX IF NOT EXISTS by_minute ON readings(minute);
+                ''')
+            ids = {}
+            def station(slot, name, mhz):
+                key = (slot, name, mhz)
+                if key not in ids:
+                    db.execute('INSERT OR IGNORE INTO stations(slot,name,mhz) VALUES(?,?,?)', key)
+                    ids[key] = db.execute('SELECT id FROM stations WHERE slot=? AND name=? AND mhz=?',key).fetchone()[0]
+                return ids[key]
+            sql = ('INSERT INTO readings VALUES('+','.join('?' for _ in range(2+len(columns)))+
+                   ') ON CONFLICT(station,minute) DO UPDATE SET '+','.join(merge))
+            for (minute,slot,name,mhz),stats in self.pending.items():
+                db.execute(sql,(minute,station(slot,name,mhz),*(v for stat in stats for v in stat)))
+            for ts,slot,name,mhz,metric,kind,detail in self.events:
+                db.execute('INSERT INTO events(ts,station,metric,kind,detail) VALUES(?,?,?,?,?)',
+                           (ts,station(slot,name,mhz),metric,kind,detail))
+            if prune:
+                db.execute('DELETE FROM readings WHERE minute<=?',(now//60-DAYS*1440,))
+                db.execute('DELETE FROM events WHERE ts<=?',(now-DAYS*86400,))
+                db.execute('''DELETE FROM stations WHERE NOT EXISTS
+                    (SELECT 1 FROM readings WHERE station=stations.id) AND NOT EXISTS
+                    (SELECT 1 FROM events WHERE station=stations.id)''')
+        self.first_data = self.first_data or bool(self.pending)
+        self.pending.clear()
+        self.events.clear()
+        self.initialized = True
+        self.last_prune, self.last_write = now//60, time.monotonic()
+        self.error = None
+
+    def watch(self):
+        while True:
+            try:
+                item = self.queue.get(timeout=1)
+                self.collect(item)
+            except queue.Empty:
+                pass
+            now = int(time.time())
+            if (self.initialized and not self.events and (self.first_data or not self.pending)
+                    and self.last_prune == now//60
+                    and time.monotonic()-self.last_write < 30):
+                continue
+            try:
+                self.flush(now)
+            except (sqlite3.Error, OSError) as exc:
+                if not self.error:
+                    print('Arquivo histórico indisponível:', type(exc).__name__, flush=True)
+                self.error = 'Gravação indisponível. Verifique o cartão e o espaço livre.'
+                # Limita o uso de RAM se o cartão permanecer inacessível.
+                if len(self.pending) > 512 or len(self.events) > 4096:
+                    self.dropped += len(self.pending)+len(self.events)
+                    self.events.clear()
+                    self.pending.clear()
+                time.sleep(3)
+
+    def read(self, route, params, now):
+        hours = int(params.get('hours','24'))
+        sid = int(params.get('station','0'))
+        if hours not in PERIODS or not 0 <= sid <= 2**53:
+            raise ValueError()
+        end = now//60
+        start = end-hours*60+1
+        step = {1:1,6:1,24:1,168:10,720:30,2160:90}[hours]
+        data = dict(start=start*60, end=end*60, step=step, error=self.error, dropped=self.dropped)
+        with contextlib.closing(sqlite3.connect(self.path,timeout=2)) as db:
+            stations = db.execute('SELECT id,slot,name,mhz FROM stations ORDER BY slot,id DESC').fetchall()
+            data['stations'] = stations
+            if route == '/api/logs':
+                where, args = ['ts>?','ts<=?'], [now-hours*3600,now]
+                if sid:
+                    where.append('station=?')
+                    args.append(sid)
+                for name, choices in [('metric',METRICS[:4]+('sdr',)),('kind',CLASSES)]:
+                    val = params.get(name)
+                    if val:
+                        if val not in choices:
+                            raise ValueError()
+                        where.append(name+'=?')
+                        args.append(val)
+                page = int(params.get('page','0'))
+                if not 0 <= page <= 1000000:
+                    raise ValueError()
+                order = 'ASC' if params.get('order')=='asc' else 'DESC'
+                sql = ' FROM events WHERE '+' AND '.join(where)
+                data['count'] = db.execute('SELECT count(*)'+sql,args).fetchone()[0]
+                data['rows'] = db.execute('SELECT ts,station,metric,kind,detail'+sql+
+                    f' ORDER BY ts {order},id {order} LIMIT 50 OFFSET ?',args+[page*50]).fetchall()
+                return data
+
+            if not sid and stations:
+                sid = stations[0][0]
+            data['station'] = sid
+            # Até 1440 intervalos. Média ponderada pela quantidade de blocos válidos.
+            fields = ','.join(f'min({k}_lo),round(sum({k}_total)/sum({k}_n),4),max({k}_hi)' for k in METRICS)
+            data['rows'] = db.execute(f'''SELECT (minute-?)/? AS bucket,{fields}
+                FROM readings WHERE station=? AND minute BETWEEN ? AND ?
+                GROUP BY bucket ORDER BY bucket''',(start,step,sid,start,end)).fetchall()
+        data['heat'] = []
+        data['heatError'] = bool(self.thermal and self.thermal.summary and not self.thermal.loaded)
+        if self.thermal and self.thermal.path.exists():
+            with contextlib.closing(sqlite3.connect(self.thermal.path,timeout=2)) as db:
+                # Para empates, prefira o primeiro pico. O fator separa miligraus e Unix em segundos.
+                data['heat'] = db.execute('''SELECT sensor,(minute-?)/? AS bucket,min(low),max(high),
+                    -max(high * 10000000000 - peak) + max(high) * 10000000000
+                    FROM thermal WHERE minute BETWEEN ? AND ? GROUP BY sensor,bucket ORDER BY sensor,bucket''',
+                    (start,step,start,end)).fetchall()
+        return data

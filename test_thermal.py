@@ -56,7 +56,7 @@ class Thermal(unittest.TestCase):
         t.sample(86340+86400)
         self.assertEqual(t.info()['sensors'][0]['peak'],61000)
         with closing(sqlite3.connect(self.db)) as db:
-            self.assertEqual(db.execute('SELECT min(minute) FROM thermal').fetchone(), (1440,))
+            self.assertEqual(db.execute('SELECT min(minute) FROM thermal').fetchone(), (1439,))
 
     def test_errors_and_gaps(self):
         self.t.sample(600)

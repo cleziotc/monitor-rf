@@ -33,10 +33,30 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;color:#c8d9eb;margi
 [hidden]{display:none!important}
 @media(max-width:760px){main{padding:15px 12px}.grid{grid-template-columns:1fr;gap:0}.pad,section,.cap{padding:14px}nav{gap:16px;font-size:13px}.entry{grid-template-columns:1fr 1fr}.entry span:last-child{grid-column:1/-1}.actions span{min-width:100%}input,select{font-size:16px}}
 @media(max-width:380px){nav{font-size:12px;gap:10px}.fields{grid-template-columns:1fr}.stats b{font-size:14px}}
+.mast{border:0;padding:0 0 10px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.signature,.network{display:flex;gap:12px;align-items:center;text-decoration:none;color:#f4f8ff}
+.signature{font-size:21px;font-weight:740;letter-spacing:-.75px;line-height:1.25}
+.signature small{display:block;margin-top:2px;font-size:10px;text-transform:uppercase;letter-spacing:1.7px;font-weight:650}
+.network{flex-wrap:wrap;gap:10px;font-size:12px;color:var(--muted)}
+.network #lan{font:500 13px ui-monospace,monospace;color:#b3c8de}
+.network #version{border-left:1px solid #324457;padding-left:10px;font-variant-numeric:tabular-nums}
+.network #version:empty{display:none}
+.network #mode{display:inline-flex;align-items:center;gap:7px;text-transform:none;letter-spacing:.1px;font-size:12px;background:#17293a}
+.network #mode:before{content:"";background:currentColor;width:7px;height:7px;border-radius:50%}
+.network #mode.ok{background:#11342f;color:#68e9bf}.network #mode.bad{color:#ff8996}
+main nav{display:flex;flex-wrap:wrap;gap:0 26px;margin:0 -1px;border-bottom:1px solid #28394f;font-size:14px;line-height:1.5}
+main nav a{padding:11px 0 12px}
+@media(max-width:735px){.network #lan{display:none}main nav{gap:0 15px;font-size:13px}.signature{font-size:18px}.network{gap:6px}}
+@media(max-width:530px){.network #version{display:none}.network #mode{font-size:10px}.signature{gap:7px}.signature svg{width:33px}.mast{gap:5px}main nav{display:grid;grid-template-columns:repeat(6,1fr);gap:0}main nav a{text-align:center;grid-column:span 2;padding:8px 0;font-size:12px}main nav a:nth-child(n+4){grid-column:span 3}}
 </style></head>
 <body><main>
-<header><a class="brand" href="/"><svg width="31" height="31" viewBox="0 0 32 32" fill="none" stroke="#60e8c4" stroke-width="3" stroke-linecap="round"><path d="M3 13v6m6-11v16m7-21v26m7-20v14m6-9v4"/></svg>FM Sentinela</a><span class="badge" id="version">Joinville · SC</span></header>
-<nav aria-label="Principal"><a href="/">Monitor</a><a id="configLink" href="/configuracoes">Configurações</a><a id="updatesLink" href="/atualizacoes">Atualizações</a></nav>
+<header class="mast">
+ <a class="signature" href="/"><svg width="40" height="40" viewBox="0 0 40 40" fill="none" aria-hidden="true"><rect x="1" y="1" width="38" height="38" fill="#123635" stroke="#236053" rx="11"/><path d="M9 18v4m5.5-9v14M20 8v24m5.5-18v12M31 17v6" stroke="#65f1c7" stroke-width="2.8" stroke-linecap="round"/></svg>
+ <span>FM Sentinela<small>Joinville · SC</small></span></a>
+ <div class="network"><span id="lan" hidden></span><span id="mode" class="badge warn">Simulação local</span><span id="version"></span></div>
+</header>
+<nav aria-label="Principal"><a id="homeLink" href="/">Monitor</a><a id="chartsLink" href="/analiticos">Dados analíticos</a><a id="logsLink" href="/logs">Logs</a><a id="configLink" href="/configuracoes">Configurações</a><a id="updatesLink" href="/atualizacoes">Atualizações</a></nav>
+
 <div id="fatal" class="error" role="alert"></div>
 <div id="config" hidden>
 <h1>Configurações</h1><p>Ajuste cada receptor e acompanhe as leituras após salvar. A frequência aceita vírgula ou ponto.</p>
@@ -95,7 +115,7 @@ async function request(url,body){
 let config,bot,dirtyRF=false,dirtyBot=false,version,changing=false
 function fillRadio(){
  $('receivers').innerHTML=config.rows.map((r,i)=>`<article>
- <div class="cap"><div class="row"><span class="label">RTL-SDR V3 &nbsp; / &nbsp; 0${i+1}</span><span class="badge" id="dev${i}"></span></div><h2 id="station${i}"></h2></div>
+ <div class="cap"><div class="row"><span class="label">Canal 0${i+1}</span><span class="badge" id="dev${i}"></span></div><h2 id="station${i}"></h2></div>
  <div class="pad"><div class="fields"><label>Nome da emissora<input required maxlength="40" id="name${i}"></label>
  <label>Frequência (MHz)<input required inputmode="decimal" maxlength="6" id="mhz${i}"></label></div>
  <label class="switch">Ganho automático (AGC)<input role="switch" type="checkbox" id="agc${i}"></label>
@@ -229,6 +249,10 @@ async function poll(){
  try{
   const s=await request('/state')
   if(id!==epoch)return
+  txt('mode',s.live?'Ethernet · RF real':'Simulação')
+  $('mode').className='badge '+(s.live?'ok':'warn')
+  $('lan').hidden=!s.box?.ip
+  if(s.box?.ip)txt('lan','https://'+s.box.ip+':'+s.box.port)
   if(!s.box&&!settings)throw Error('Administração disponível no modo dedicado do BTV.')
   if(version&&version!==s.box?.version){location.replace('/');return}
   version=s.box?.version;txt('version',version?'v'+version:'Bancada')
@@ -244,6 +268,7 @@ async function poll(){
   txt('fatal','')
  }catch(e){
   if(id!==epoch)return
+  txt('mode','Sem conexão');$('mode').className='badge bad'
   disableActions()
   if(settings&&config)diagnostics({rows:config.rows,channels:[{error:'Sem conexão'},{error:'Sem conexão'}]})
   txt('fatal','Dados indisponíveis. Tentando reconectar… '+e.message)

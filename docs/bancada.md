@@ -1,6 +1,6 @@
 # Bancada de RF e execução manual
 
-Bancada para BTV B13 com Ethernet e dois RTL-SDR Blog V3. Cada dongle mantém uma frequência. O serviço processa as duas entradas em paralelo e não alterna a sintonia. Não contém configuração de Wi-Fi. O sistema Linux precisa ter apenas a Ethernet configurada. Não há imagem de boot neste pacote.
+Bancada para BTV B13 com Ethernet e dois receptores USB. Cada dongle mantém uma frequência. O serviço processa as duas entradas em paralelo e não alterna a sintonia. Não contém configuração de Wi-Fi. O sistema Linux precisa ter apenas a Ethernet configurada. Não há imagem de boot neste pacote.
 
 | Receptor inicial | Emissora | Frequência |
 | --- | --- | --- |
@@ -61,7 +61,7 @@ python3 monitor.py --live --telegram --bind "$FM_BIND" --cert /etc/fm/cert.pem -
 unset FM_PASSWORD FM_TOKEN FM_OWNER
 ~~~
 
-Configure o relógio do Linux para America/Sao_Paulo e mantenha a hora sincronizada. A consulta ao Telegram pode acrescentar alguns segundos à entrega. Sem internet o monitor mantém o processamento e a fila SQLite com até 500 mensagens por proprietário. A fila descarta as mais antigas ao atingir a capacidade. Pode haver reenvio após queda. Alarmes ativos, contagens e os últimos 50 eventos do painel ficam na RAM. Na execução manual, as variáveis precisam ser provisionadas novamente a cada sessão. Para inicialização automática use o instalador descrito no README.
+Configure o relógio do Linux para America/Sao_Paulo e mantenha a hora sincronizada. A consulta ao Telegram pode acrescentar alguns segundos à entrega. Sem internet o monitor mantém o processamento e a fila SQLite com até 500 mensagens por proprietário. A fila descarta as mais antigas ao atingir a capacidade. Pode haver reenvio após queda. Alarmes ativos e contagens ficam na RAM. Os [logs e históricos](historico.md) ficam no cartão por até 90 dias. Na execução manual, as variáveis precisam ser provisionadas novamente a cada sessão. Para inicialização automática use o instalador descrito no README.
 
 ## Calibração e funcionamento
 
@@ -86,7 +86,6 @@ O slider controla o mínimo e o campo aceita de 1 a 300 segundos. O traço branc
 
 O pacote pode ser importado em um repositório Git. Execute os testes Python e a lógica do painel com Node.js antes de publicar. O teste de painel usa um DOM simulado. O teste HTTP executa o servidor em loopback com cliente local e autenticação. Nenhum teste usa o Telegram real. requirements.txt atende ao uso alternativo em um ambiente virtual. Node.js é usado somente para o teste do painel.
 
-- [Ficha do RTL-SDR Blog V3](https://www.rtl-sdr.com/wp-content/uploads/2018/02/RTL-SDR-Blog-V3-Datasheet.pdf)
 - [Código do rtl_sdr](https://github.com/osmocom/rtl-sdr/blob/master/src/rtl_sdr.c)
 - [Referência RDS da UIT](https://www.itu.int/rec/R-REC-BS.643/en)
 - [Telegram Bot API](https://core.telegram.org/bots/api#getupdates)

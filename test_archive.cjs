@@ -1,0 +1,104 @@
+// Testa a renderização das três páginas e o CSV, sem depender de hardware.
+const fs=require('node:fs'),assert=require('node:assert/strict'),vm=require('node:vm')
+const html=fs.readFileSync('painel.html','utf8')
+for(const file of ['painel.html','admin.html']){
+ const text=fs.readFileSync(file,'utf8')
+ assert.doesNotMatch(text,/rtl[ -]?sdr|R820T/i)
+ for(const link of ['analiticos','logs','configuracoes','atualizacoes'])assert(text.includes('href="/'+link+'"'))
+}
+async function test(pathname){
+ const nodes={},calls=[]
+ let blob,clicked
+ class Node{
+  constructor(){this.style={};this.dataset={};this.value='';this.children=[];this.clientWidth=370;this.clientHeight=154}
+  set innerHTML(h){this.html=h;for(const m of h.matchAll(/id="([^"]+)"/g))nodes[m[1]]=new Node()}
+  get innerHTML(){return this.html}
+  get length(){return this.children.length}
+  replaceChildren(){this.children=[]}
+  append(e){this.children.push(e)}
+  add(e){this.append(e)}
+  querySelector(){return new Node()}
+  getContext(){return new Proxy({},{get:()=>()=>{}})}
+  setAttribute(k,v){this[k]=v}
+  click(){clicked=this.download}
+ }
+ new Node().innerHTML=html.split('<script>')[0]
+ const state={live:true,rows:JSON.parse(fs.readFileSync('presets.json')),box:{ready:true,version:'0.4.0',ip:'192.0.2.1',port:8443},
+  channels:[0,1].map(()=>({m:{audio:-20,rf:-24,pilot:-20,rds:-34},active:{audio:'Alerta'},below:{},
+   incidents:['active','recent','resolved'].map((state,i)=>({key:['audio','pilot','rf'][i],state,label:'L+R',since:'12:00:10',seconds:130}))}))}
+ const common={stations:[[1,1,'<b>FM',88.3],[2,2,'Jovem Pan',91.1]],live:true}
+ const data={...common,start:1800000000,end:1800003540,step:1,station:1,
+  rows:[[3,...Array(7).fill([-31,-29,-21]).flat()]],heat:[['cpu',3,61500,63000,1800000180]]}
+ const logs={...common,count:1,rows:[[1800000180,1,'audio','alert','<img>']]}
+ const document={documentElement:{dataset:{api:'on',display:'off'}},getElementById:id=>nodes[id],createElement:()=>new Node(),querySelectorAll:()=>[]}
+ const ctx={document,location:{pathname},window:{addEventListener(){}},URLSearchParams,AbortSignal,Blob,devicePixelRatio:1,
+  setTimeout(){},clearTimeout(){},setInterval(){},URL:{createObjectURL(b){blob=b;return 'blob:x'}},Option:class{},
+  fetch:async url=>{calls.push(url);return {ok:true,json:async()=>url==='/state'?state:url.includes('/logs')?logs:data}}}
+ vm.runInNewContext(html.split('<script>')[1].split('</script>')[0],ctx)
+ await new Promise(done=>setImmediate(done))
+ if(pathname==='/'){
+  assert.equal(nodes.previewArea.hidden,true)
+  assert.match(nodes.stack0.html,/inc active/)
+  assert.match(nodes.stack1.html,/inc recent/)
+  assert.match(nodes.stack0.html,/inc resolved/)
+  assert.equal(nodes.duration0audio.textContent,'00:02:10')
+  assert.deepEqual(calls,['/state'])
+ }else{
+  assert.equal(nodes.monitor.hidden,true)
+  assert.notEqual(nodes.archiveStatus.className,'bad')
+  if(pathname==='/logs'){
+   assert.match(nodes.records.html,/&lt;img&gt;/)
+   assert.match(nodes.records.html,/&lt;b&gt;FM/)
+   assert.equal(nodes.next.disabled,true)
+  }else{
+   assert.equal(nodes.signalPlots.children.length,7)
+   assert.equal(nodes.heatPlots.children.length,1)
+   nodes.exportData.onclick()
+   assert.equal(clicked,'sentinela-analiticos.csv')
+   assert.match(await blob.text(),/"61,5";"";"63,0"/)
+  }
+ }
+ console.log('Interface OK · '+pathname)
+}
+test('/').then(()=>test('/analiticos')).then(()=>test('/logs')).catch(e=>{console.error(e);process.exitCode=1})
+
+// A imagem do Actions dispõe de Chrome. Exercita os gráficos e os filtros
+// em janelas reais com as mesmas respostas que o navegador recebe do serviço.
+function verifyChrome(){
+ const {spawnSync,execFileSync}=require('node:child_process')
+ const os=require('node:os'),path=require('node:path')
+ const chrome=['google-chrome','chromium'].find(bin=>spawnSync(bin,['--version']).status===0)
+ if(!chrome||process.getuid?.()===0)return
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'fm-web-'))
+ try{
+  for(const [page,size] of [['/','1366,900'],['/analiticos','390,850'],['/logs','1280,720']]){
+   const file=path.join(dir,'page.html')
+   const mock=`<script>
+    window.fetch=async url=>({ok:true,json:async()=>{
+     const stations=[[1,1,'Classic Pan',88.3],[2,2,'Jovem Pan',91.1]]
+     const rows=${fs.readFileSync('presets.json','utf8')}
+     const incidents=['active','recent','resolved'].map((state,i)=>({key:['audio','rf','pilot'][i],state,label:'Falha',since:'10:10:10',seconds:10}))
+     if(url==='/state')return {live:true,rows,channels:rows.map(()=>({incidents,active:{audio:'Alerta'},below:{},m:{audio:-40,rf:-24,pilot:-25,rds:-37}}))}
+     if(url.startsWith('/api/logs'))return {live:true,stations,count:1,rows:[[1800000100,1,'rf','alert','RF baixa']]}
+     return {live:true,stations,station:1,start:1800000000,end:1800003540,step:1,rows:[[0,...Array(7).fill([-40,-30,-20]).flat()]],heat:[['cpu',1,61000,63100,1800000080]]}
+    }})
+    window.addEventListener('error',e=>document.body.dataset.problem=e.message)
+    setTimeout(()=>{
+     const q=sel=>document.querySelectorAll(sel).length
+     const route='${page}'
+     const ok=route==='/'?q('.inc.active')===2&&q('.inc')===6&&document.getElementById('archive').hidden:
+       route==='/logs'?q('#records .logrow')===1&&q('#station option')===3:
+       q('canvas')===8&&document.querySelector('canvas').width>100&&q('#station option')===2
+     document.body.dataset.result=String(ok&&!document.body.dataset.problem&&document.documentElement.scrollWidth<=innerWidth+1)
+    },300)
+   </script>`
+   const doc=html.replace('data-api="off"','data-api="on"').replaceAll('location.pathname',JSON.stringify(page))
+   fs.writeFileSync(file,doc.replace('<script>',()=>mock+'<script>'))
+   const out=execFileSync(chrome,['--headless','--disable-gpu','--no-first-run','--user-data-dir='+dir+'/profile',
+      '--window-size='+size,'--virtual-time-budget=750','--dump-dom','file://'+file],{encoding:'utf8',timeout:30000,stdio:['ignore','pipe','pipe']})
+   assert(out.includes('data-result="true"'),page+' '+out.match(/<body[^>]*>/)?.[0]+' '+out.match(/id="archiveStatus"[^>]*>[^<]*/)?.[0])
+   console.log('Chrome OK · '+page+' · '+size)
+  }
+ }finally{fs.rmSync(dir,{recursive:true,force:true})}
+}
+verifyChrome()

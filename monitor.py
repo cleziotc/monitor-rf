@@ -19,6 +19,7 @@ import subprocess
 import threading
 import time
 import urllib.request
+from urllib.parse import parse_qsl
 
 import radio
 import appliance
@@ -146,7 +147,8 @@ class Incidents:
 
 
 class Channel:
-    def __init__(self, p, notify):
+    def __init__(self, p, notify, slot=1, history=None):
+        self.slot, self.history = slot, history
         self.p = p
         self.notify = notify
         self.generation = 0
@@ -164,7 +166,9 @@ class Channel:
         self.good = dict.fromkeys(LABELS, 0)
         self.silent = 0
 
-    def event(self, text):
+    def event(self, key, kind, text):
+        if self.history:
+            self.history.append(self.slot, self.p, event=(key, kind, text))
         self.notify(f"{stamp()} · {self.p['name']} {self.p['mhz']} MHz\n{text}")
 
     def fault(self, text):
@@ -173,16 +177,19 @@ class Channel:
         self.at = stamp()
         if self.error != text:
             self.incidents.begin('sdr', text)
-            self.event('Receptor · ' + text)
+            self.event('sdr', 'fault', 'Receptor · ' + text)
         self.error = text
 
     def update(self, m):
         if m['clip'] >= .1:
+            if self.history:
+                self.history.append(self.slot, self.p, values=[m['clip'] if k=='clip' else None
+                                                              for k in appliance.METRICS])
             self.fault('Possível saturação do conversor')
             return
         if self.error:
             self.incidents.finish('sdr')
-            self.event('Receptor · leituras retomadas')
+            self.event('sdr', 'recovery', 'Receptor · leituras retomadas')
         self.error = None
         if 'rds_power' in m:
             m = m.copy()
@@ -197,6 +204,11 @@ class Channel:
                 m['rds'] = radio.db(sum(values)/len(values))
         self.m = m
         self.at = stamp()
+        if self.history:
+            suspend = m['rf'] < self.p['limits']['rf'] or 'rf' in self.active
+            self.history.append(self.slot, self.p, values=[
+                None if suspend and k not in ('rf','clip') else m.get(k)
+                for k in appliance.METRICS])
         for k in ('rf', 'audio', 'pilot', 'rds'):
             if k != 'rf' and (m['rf'] < self.p['limits']['rf'] or 'rf' in self.active):
                 self.below[k] = self.good[k] = 0
@@ -214,21 +226,22 @@ class Channel:
                 label = 'Possível silêncio em L+R' if k == 'audio' and self.silent >= seconds else LABELS[k]
                 self.active[k] = label
                 self.incidents.begin(k, label)
-                self.event(f'ALERTA · {label} por {seconds} s\n{reading}')
+                self.event(k, 'alert', f'ALERTA · {label} por {seconds} s\n{reading}')
             elif k in self.active and self.good[k] >= 2:
                 self.incidents.finish(k)
-                self.event(f'NORMALIZADO · {self.active.pop(k)}\n{reading}')
+                self.event(k, 'recovery', f'NORMALIZADO · {self.active.pop(k)}\n{reading}')
             elif k == 'audio' and self.active.get(k) == LABELS[k] and self.silent >= seconds:
                 self.active[k] = 'Possível silêncio em L+R'
                 self.incidents.begin(k, self.active[k])
-                self.event(f'ALERTA · Possível silêncio em L+R por {seconds} s\n{reading}')
+                self.event(k, 'alert', f'ALERTA · Possível silêncio em L+R por {seconds} s\n{reading}')
 
     def state(self):
         return dict(m=self.m, at=self.at, error=self.error, active=self.active, below=self.below)
 
 
 class Monitor:
-    def __init__(self, rows, emit, live=False, config=None):
+    def __init__(self, rows, emit, live=False, config=None, history=None):
+        self.history = history
         self.lock = threading.RLock()
         self.log = []
         self.config = config
@@ -241,14 +254,14 @@ class Monitor:
         self.rf_path = config.with_suffix('.receivers.json') if config else None
         if self.rf_path and self.rf_path.exists():
             self.rows = overlay(self.rows, json.loads(self.rf_path.read_text(encoding='utf8')))
-        self.channels = [Channel(p, self.note) for p in self.rows]
+        self.channels = [Channel(p, self.note, i, history) for i,p in enumerate(self.rows, 1)]
 
     def receivers(self, changes):
         with self.lock:
             new = overlay(self.rows, changes)
             for p, prev in zip(new, self.rows):
                 if p['gain'] not in radio.GAINS and p['gain'] != prev['gain']:
-                    raise ValueError('Escolha um ganho válido do R820T.')
+                    raise ValueError('Escolha um ganho válido do receptor.')
             if self.rf_path:
                 write_json(self.rf_path, [receiver(r) for r in new])
             changed = []
@@ -276,15 +289,15 @@ class Monitor:
         except (OSError, sqlite3.Error) as exc:
             print('Falha ao armazenar aviso', type(exc).__name__, body, flush=True)
 
-    def state(self, display=False):
+    def state(self, display=False, web=False):
         with self.lock:
             channels = [c.state() for c in self.channels]
-            if display:
+            if display or web:
                 now = time.monotonic()
                 for view, channel in zip(channels, self.channels):
                     view['incidents'] = channel.incidents.visible(now)
             return copy.deepcopy(dict(live=self.live, rows=self.rows,
-                                      log=[] if display else self.log, channels=channels))
+                                      log=[] if display or web else self.log, channels=channels))
 
     def save(self, changes):
         with self.lock:
@@ -352,7 +365,7 @@ def worker(monitor, i):
             with monitor.lock:
                 if generation != c.generation:
                     continue
-                c.fault('Sem leitura do SDR · ' + type(exc).__name__)
+                c.fault('Sem leitura do receptor · ' + type(exc).__name__)
             time.sleep(3)
 
 
@@ -547,7 +560,24 @@ def handler(monitor, password, box=None, display=False):
         def do_GET(self):
             if not self.allowed():
                 return
-            if self.path == '/':
+            route, _, query = self.path.partition('?')
+            if not display and route in ('/api/series','/api/logs'):
+                archive = monitor.history
+                if not archive or not archive.readers.acquire(blocking=False):
+                    return self.reply(503, b'{}')
+                try:
+                    params = dict(parse_qsl(query, max_num_fields=8))
+                    data = archive.read(route, params, int(time.time()))
+                    data['live'] = monitor.live
+                    encoded = json.dumps(data, separators=(',',':'), allow_nan=False).encode()
+                except (ValueError, OverflowError):
+                    return self.reply(400,b'{}')
+                except sqlite3.Error:
+                    return self.reply(503,b'{}')
+                finally:
+                    archive.readers.release()
+                return self.reply(200, encoded)
+            if self.path == '/' or (not display and self.path in ('/analiticos','/logs')):
                 self.reply(200, html, 'text/html')
             elif not display and self.path in ('/configuracoes','/atualizacoes'):
                 self.reply(200, admin, 'text/html')
@@ -561,7 +591,7 @@ def handler(monitor, password, box=None, display=False):
             elif box and not display and self.path == '/thermal':
                 self.reply(200, json.dumps(box.thermal.history, separators=(',', ':')).encode())
             elif self.path == '/state':
-                data = monitor.state(display=display)
+                data = monitor.state(display=display, web=not display)
                 if box:
                     data['box'] = box.info(display)
                 self.reply(200, json.dumps(data).encode())
@@ -640,7 +670,10 @@ def main():
     bot = None
     if args.live and (box or args.telegram):
         bot = Bot(Path.home(), token if args.telegram else '', owner if args.telegram else '')
-    monitor = Monitor(rows, bot.emit if bot else print, args.live, config)
+    archive = appliance.History(config.with_suffix('.history.sqlite' if args.live else '.demo.sqlite'),
+                                box.thermal if box else None)
+    threading.Thread(target=archive.watch, daemon=True).start()
+    monitor = Monitor(rows, bot.emit if bot else print, args.live, config, archive)
     monitor.bot = bot
     endpoint = ('127.0.0.1',8091) if box else (str(args.bind),args.port)
     panel = handler(monitor,'',box,display=True) if box else handler(monitor,password)

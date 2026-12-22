@@ -1,16 +1,16 @@
 # Monitor RF • FM Sentinela
 
 **Monitor autônomo de recepção FM em Joinville, SC**
-Versão **0.3.1** · BTV B13 · Linux ARM64 · dois RTL-SDR Blog V3 · Ethernet · HDMI
+Versão **0.4.0** · BTV B13 · Linux ARM64 · dois receptores dedicados · Ethernet · HDMI
 
 O objetivo é responder a duas perguntas de operação. O sinal de cada emissora chega ao ponto de escuta? Há áudio mesmo quando a portadora continua presente? O equipamento acompanha simultaneamente as duas frequências pelo ar, registra alterações de estado e envia alertas e recuperações pelo Telegram. O painel também funciona sem internet.
 
 | Canal | Emissora inicial | Frequência inicial | Receptor |
 | --- | --- | ---: | --- |
-| 01 | Classic Pan | 88,3 MHz | RTL-SDR V3 dedicado |
-| 02 | Jovem Pan | 91,1 MHz | RTL-SDR V3 dedicado |
+| 01 | Classic Pan | 88,3 MHz | Dedicado |
+| 02 | Jovem Pan | 91,1 MHz | Dedicado |
 
-Cada SDR permanece sintonizado em sua emissora. O projeto dispensa servidor externo, Proxmox, Zabbix e Wi-Fi. Uma falha de recepção neste ponto, isoladamente, não comprova que o transmissor saiu do ar.
+Cada receptor permanece sintonizado em sua emissora. O projeto dispensa servidor externo, Proxmox, Zabbix e Wi-Fi. Uma falha de recepção neste ponto, isoladamente, não comprova que o transmissor saiu do ar.
 
 ## Atualização pelo painel
 
@@ -22,14 +22,15 @@ O [GitHub Releases](https://github.com/cleziotc/monitor-rf/releases) distribui a
 
 - **HDMI** — o Linux dedicado inicia direto no painel, em tela cheia e apenas para leitura. O cabeçalho informa a URL com o IPv4 obtido pela Ethernet. Se faltar cabo ou DHCP, a tela informa que aguarda um endereço. A aquisição e o painel local usam processos independentes do acesso pela LAN.
 - **Painel na rede** — abra o endereço HTTPS exibido na TV pelo celular ou computador. Cada medidor possui um controle deslizante de nível mínimo e um tempo de disparo de 1 a 300 segundos. Os ajustes são independentes por emissora e sobrevivem a reinicializações.
-- **Temperaturas do BTV** — a tela local e o navegador mostram a leitura atual, o pico das últimas 24 horas e o horário por sensor. Na rede, use os gráficos de 1, 6 ou 24 horas e o CSV para conferir o teste da madrugada. A coleta continua com o navegador fechado.
+- **[Dados analíticos](docs/historico.md)** — gráficos de áudio, RF, piloto e RDS, diagnósticos por emissora e temperatura do BTV. Consulte até 90 dias e exporte o período em CSV. A TV mantém temperatura e pico de 24 horas.
+- **[Logs](docs/historico.md)** — alertas, falhas e normalizações por emissora, com filtros, classificação e até 90 dias de histórico persistente.
 - **Configurações** — ajuste nome, frequência, ganho manual ou AGC do sintonizador, correção em ppm e janela de RDS por canal. Confira RF, saturação, piso de ruído e RDS por bloco em tempo real. Mudar a sintonia reabre somente o receptor alterado.
 - **Telegram** — cadastre o bot em Configurações e use **Enviar teste** para conferir o destino. Um bot exclusivo responde ao proprietário no privado. Use `/status` ou `/ultimo` para consultar as últimas leituras dos dois canais. Os alertas ficam em fila local quando falta internet.
 - **Atualizações** — consulte as versões instalada, anterior e estável, as notas do GitHub e o histórico local. Instalação e reversão exigem confirmação. O monitor confere o SHA-256 do pacote e verifica o serviço após a troca.
 
-## Alertas no HDMI
+## Alertas no monitor web e no HDMI
 
-Cada emissora tem uma pilha independente de até cinco ocorrências. As falhas ativas ficam no topo, com sinalização vermelha piscante e duração individual. Uma recuperação deixa a linha verde por 2 minutos e branca por mais 15 minutos. Depois ela desaparece do HDMI. Os medidores aproveitam o espaço liberado. O histórico do navegador conserva os últimos 50 registros da sessão.
+Cada emissora tem uma pilha independente de até cinco ocorrências. As falhas ativas ficam no topo, com sinalização vermelha piscante e duração individual. Uma recuperação deixa a linha verde por 2 minutos e branca por mais 15 minutos. Depois ela desaparece das duas telas. A página Logs mantém os registros por até 90 dias.
 
 Consulte o [guia da tela HDMI](docs/hdmi.md) para entender a prioridade das falhas, a suspensão de leituras e o comportamento após reinícios.
 
@@ -44,13 +45,13 @@ Consulte o [guia da tela HDMI](docs/hdmi.md) para entender a prioridade das falh
 
 Os limites iniciais exigem calibração no local. Dez segundos correspondem a 40 blocos consecutivos de 250 ms. Se o áudio voltar antes do disparo, a contagem recomeça. Para encerrar um alarme, o nível precisa superar o limite em pelo menos 1 dB durante 2 segundos. RF baixa suspende os alarmes derivados daquele canal. Uma falha de aquisição USB gera um aviso sobre o receptor.
 
-Com os dois RTLs da bancada, comece com ganho fixo de 14,4 dB e AGC desligado. Para investigar oscilações de RDS, compare o valor por bloco com a média de potência de 1 s e o piso estimado. Uma queda pontual no estimador pode ocorrer mesmo com o piloto estável. Veja o [procedimento de bancada](docs/bancada.md#diagnóstico-de-rds).
+Com os dois receptores da bancada, comece com ganho fixo de 14,4 dB e AGC desligado. Para investigar oscilações de RDS, compare o valor por bloco com a média de potência de 1 s e o piso estimado. Uma queda pontual no estimador pode ocorrer mesmo com o piloto estável. Veja o [procedimento de bancada](docs/bancada.md#diagnóstico-de-rds).
 
 As leituras são relativas. O medidor de RDS não decodifica PI, PS nem RadioText. A presença de energia nessa faixa não comprova que os dados sejam válidos. O projeto não substitui instrumentação calibrada para medir intensidade de campo ou desvio de pico.
 
 ## Como experimentar
 
-Baixe o projeto e abra [painel.html](painel.html) no navegador, fora do visualizador de código do GitHub. Selecione **Silêncio** na Classic Pan, aguarde dez segundos e volte para **Sinal normal**. A demonstração usa dados fictícios, sem acesso ao SDR ou ao Telegram.
+Baixe o projeto e abra [painel.html](painel.html) no navegador, fora do visualizador de código do GitHub. Selecione **Silêncio** na Classic Pan, aguarde dez segundos e volte para **Sinal normal**. A demonstração usa dados fictícios, sem acesso ao receptor ou ao Telegram.
 
 Para executar a bancada em Linux com Python 3.11 ou superior, use a raiz do projeto.
 
@@ -62,7 +63,7 @@ python -m unittest discover -p 'test_*.py' -v
 python monitor.py
 ~~~
 
-O servidor de simulação atende em http://127.0.0.1:8080. Para testes com os dois SDRs, consulte [Bancada e calibração](docs/bancada.md).
+O servidor de simulação atende em http://127.0.0.1:8080. Para testes com os dois receptores, consulte [Bancada e calibração](docs/bancada.md).
 
 ## Instalação dedicada
 
@@ -82,8 +83,8 @@ O repositório contém o software e os serviços para Linux. Não é uma imagem 
 | [monitor.py](monitor.py) | Alarmes, painel HTTP, bot e fila SQLite |
 | [radio.py](radio.py) | Captura I/Q, demodulação e medidores |
 | [appliance.py](appliance.py) | Ethernet, sensores térmicos, histórico e pedidos de atualização |
-| [painel.html](painel.html) | Painel compartilhado pela LAN, HDMI e demonstração |
+| [painel.html](painel.html) | Monitor web, dados analíticos, logs, HDMI e demonstração |
 | [admin.html](admin.html) | Configurações dos receptores, Telegram e atualizações na LAN |
 | [deploy](deploy) | Serviços systemd e tela exclusiva |
 | [scripts](scripts) | Instalação, atualização, empacotamento e publicação |
-| [Notas da versão](docs/releases/v0.3.1.md) | Alterações e escopo da validação |
+| [Notas da versão](docs/releases/v0.4.0.md) | Alterações e escopo da validação |

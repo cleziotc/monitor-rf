@@ -13,9 +13,9 @@ Cada receptor tem sua própria coluna. O número no cabeçalho conta as falhas a
 | Resolvido | Texto e ícone brancos | De 2 a 17 minutos após o retorno |
 | Expirado | A linha desaparece | A partir de 17 minutos após o retorno |
 
-A tela coloca primeiro as falhas em aberto, na ordem receptor, RF, áudio, piloto e RDS. Depois vêm as recuperações mais recentes. Cada parâmetro ocupa no máximo uma linha por rádio. Uma reincidência substitui a linha encerrada. A evolução de áudio baixo para possível silêncio mantém o cronômetro inicial. Um receptor que perde a leitura ou apresenta saturação usa a linha do próprio SDR.
+A tela coloca primeiro as falhas em aberto, na ordem receptor, RF, áudio, piloto e RDS. Depois vêm as recuperações mais recentes. Cada parâmetro ocupa no máximo uma linha por rádio. Uma reincidência substitui a linha encerrada. A evolução de áudio baixo para possível silêncio mantém o cronômetro inicial. Um receptor que perde a leitura ou apresenta saturação usa a linha do próprio receptor.
 
-As duas colunas usam a altura exigida pela maior pilha, até cinco linhas de cada lado. Os medidores crescem quando as linhas expiram. Sem ocorrências, a área de eventos desaparece. O navegador mantém o histórico local dos últimos 50 registros da sessão, inclusive após a retirada de uma linha da TV.
+As duas colunas usam a altura exigida pela maior pilha, até cinco linhas de cada lado. Os medidores crescem quando as linhas expiram. Sem ocorrências, a área de eventos desaparece. A partir da v0.4.0, a web usa as mesmas pilhas e mantém os [logs por até 90 dias](historico.md).
 
 ## Falhas simultâneas e continuidade
 

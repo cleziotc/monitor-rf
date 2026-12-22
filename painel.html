@@ -23,13 +23,6 @@ html[data-display=on] main{display:none}
 .heat-info{flex:1;min-width:0;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
 .heat-info b{color:var(--heat)}.heat-bar{height:6px;border-radius:6px;background:#293c52;position:relative;margin-top:6px}
 .heat-bar i{display:block;height:100%;border-radius:6px;background:var(--heat)}.heat-bar em{position:absolute;top:-3px;height:12px;width:2px;background:#edf5ff}
-#thermLog p{font-size:13px;margin:6px 0 12px}
-#thermLog button,#thermLog select{font-size:13px;padding:6px 9px}
-.plot{display:grid;grid-template-columns:46px 1fr;gap:8px;margin-top:14px}
-.plot svg{width:100%;height:100px;display:block;background:#0b1725;border-radius:5px}
-.plot aside,.times{display:flex;justify-content:space-between;color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
-.plot aside{flex-direction:column;text-align:right;height:100px}
-.times{padding:4px 0 0 54px}.plot-title{margin:16px 0 0;gap:5px}
 @media(max-width:940px){
  .sensor{padding:10px 12px;gap:10px}.sensor .reading{font-size:19px}
  .heat-info .row{gap:3px}
@@ -44,22 +37,89 @@ nav a:hover,nav [aria-current]{color:var(--green);border-color:currentColor}
 html[data-display=on] nav,html[data-api=off] nav{display:none}
 .head h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
 @media(max-width:460px){nav{gap:15px;font-size:12px}}
+.mast{border:0;padding:0 0 10px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.signature,.network{display:flex;gap:12px;align-items:center;text-decoration:none;color:#f4f8ff}
+.signature{font-size:21px;font-weight:740;letter-spacing:-.75px;line-height:1.25}
+.signature small{display:block;margin-top:2px;font-size:10px;text-transform:uppercase;letter-spacing:1.7px;font-weight:650}
+.network{flex-wrap:wrap;gap:10px;font-size:12px;color:var(--muted)}
+.network #lan{font:500 13px ui-monospace,monospace;color:#b3c8de}
+.network #version{border-left:1px solid #324457;padding-left:10px;font-variant-numeric:tabular-nums}
+.network #version:empty{display:none}
+.network #mode{display:inline-flex;align-items:center;gap:7px;text-transform:none;letter-spacing:.1px;font-size:12px;background:#17293a}
+.network #mode:before{content:"";background:currentColor;width:7px;height:7px;border-radius:50%}
+.network #mode.ok{background:#11342f;color:#68e9bf}.network #mode.bad{color:#ff8996}
+main nav{display:flex;flex-wrap:wrap;gap:0 26px;margin:0 -1px;border-bottom:1px solid #28394f;font-size:14px;line-height:1.5}
+main nav a{padding:11px 0 12px}
+@media(max-width:735px){.network #lan{display:none}main nav{gap:0 15px;font-size:13px}.signature{font-size:18px}.network{gap:6px}}
+@media(max-width:530px){.network #version{display:none}.network #mode{font-size:10px}.signature{gap:7px}.signature svg{width:33px}.mast{gap:5px}main nav{display:grid;grid-template-columns:repeat(6,1fr);gap:0}main nav a{text-align:center;grid-column:span 2;padding:8px 0;font-size:12px}main nav a:nth-child(n+4){grid-column:span 3}}
+.card{min-width:0;align-self:start}
+.stack:not(:empty){border-top:1px solid var(--line);padding:14px}
+.stack .row{padding:0 4px 6px;font-size:13px}.stack a{color:#98caff;text-decoration:none}
+.inc{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px;border-radius:9px;margin-top:6px;background:#19293c;padding:10px 13px;color:#e7eef8;position:relative;overflow:hidden}
+.inc strong{display:block;font-size:14px;overflow-wrap:anywhere}.inc small{color:inherit;font-size:11px}
+.inc time{font:600 16px ui-monospace,monospace}.inc:before{position:absolute;content:"";inset:0 auto 0 0;width:4px;background:currentColor}
+.inc.active{background:#391e2b;color:#ff95a0}.inc.active:before{animation:signal 1s steps(1,end) infinite}
+.inc.active strong:before{content:"";display:inline-block;padding:4px;background:#ff5269;border-radius:50%;margin-right:7px;animation:signal 1s steps(1,end) infinite}
+.inc.recent{color:#65efb8;background:#10352d}.inc.resolved{color:white}
+#archiveTitle{margin:24px 0 18px}.filters{display:flex;align-items:end;flex-wrap:wrap;gap:12px;background:#101d2c;border:1px solid var(--line);padding:15px;border-radius:14px}
+.filters label{font-size:12px;color:#adc0d4;min-width:0;flex:1 1 125px}.filters label:first-child{flex:2 1 220px}
+.filters select{display:block;width:100%;margin-top:5px;color:white;font-size:14px;min-height:40px;padding:8px;background:#0b1725}
+#archiveStatus{margin:10px 0 20px;font-size:13px}#seriesTitle,.logrow span{overflow-wrap:anywhere}
+#charts .grid{margin:14px 0 22px;gap:14px}#charts .hint{margin-top:5px}
+.chart{min-width:0;border-radius:14px;padding:16px;background:#101d2c;border:1px solid var(--line)}
+.chart h3{margin:0;font-size:15px}.chart .stats{font-size:12px;font-variant-numeric:tabular-nums;margin:6px 0 12px}
+.chart canvas{width:100%;height:154px;display:block;background:#0b1725;border-radius:7px;cursor:crosshair;touch-action:pan-y}
+.chart .readout{display:block;min-height:18px;margin-top:7px;font-variant-numeric:tabular-nums}
+.chart .empty,.emptyLog{padding:55px 5px;text-align:center;color:var(--muted)}
+.heatTitle{margin:26px 0 12px}
+.ledger{margin:14px 0;border:1px solid var(--line);border-radius:14px;background:#101d2c;overflow:hidden}
+.logrow{display:grid;align-items:center;grid-template-columns:105px 1.2fr 124px 92px 2fr;gap:14px;padding:14px 16px;font-size:13px;border-top:1px solid var(--line)}
+.logrow.legend{background:#182a40;letter-spacing:.9px;font-size:11px;text-transform:uppercase;color:#b2c8e1;border:0;font-weight:700}
+.logrow small{display:block;margin-top:2px}.logrow time{font-variant-numeric:tabular-nums}
+.logrow .detail{white-space:pre-line}.logrow b{font-size:12px}.logrow .fault{color:#ffbe6d}.logrow .alert{color:#ff848f}.logrow .recovery{color:#62dfbb}
+@media(max-width:780px){.legend.logrow{display:none}.logrow{grid-template-columns:1fr 1fr;gap:6px}.logrow .detail{grid-column:1/-1}.logrow span:nth-child(even){text-align:right}.logrow:first-child{border:none}.filters label:first-child{flex-basis:100%}}
 </style></head>
 <body><main>
-<header><div class="left brand"><svg width="31" height="31" viewBox="0 0 32 32" fill="none" stroke="#60e8c4" stroke-width="3" stroke-linecap="round"><path d="M3 13v6m6-11v16m7-21v26m7-20v14m6-9v4"/></svg>FM Sentinela</div><div class="tools"><span class="label">Joinville · SC</span><span id="lan" hidden></span><span id="mode" class="badge warn">Simulação local</span></div></header>
-<nav aria-label="Principal"><a href="/" aria-current="page">Monitor</a><a href="/configuracoes">Configurações</a><a href="/atualizacoes">Atualizações</a></nav>
+<header class="mast">
+ <a class="signature" href="/"><svg width="40" height="40" viewBox="0 0 40 40" fill="none" aria-hidden="true"><rect x="1" y="1" width="38" height="38" fill="#123635" stroke="#236053" rx="11"/><path d="M9 18v4m5.5-9v14M20 8v24m5.5-18v12M31 17v6" stroke="#65f1c7" stroke-width="2.8" stroke-linecap="round"/></svg>
+ <span>FM Sentinela<small>Joinville · SC</small></span></a>
+ <div class="network"><span id="lan" hidden></span><span id="mode" class="badge warn">Simulação local</span><span id="version"></span></div>
+</header>
+<nav aria-label="Principal"><a id="homeLink" href="/">Monitor</a><a id="chartsLink" href="/analiticos">Dados analíticos</a><a id="logsLink" href="/logs">Logs</a><a id="configLink" href="/configuracoes">Configurações</a><a id="updatesLink" href="/atualizacoes">Atualizações</a></nav>
+
+<div id="monitor">
 <div class="row" id="summary"><div><h1>Monitor de transmissão</h1><p id="lead">Dois canais simultâneos · Leituras fictícias</p></div><button id="status">/status</button></div>
-<section id="temps" aria-label="Temperaturas do BTV" hidden></section>
 <div class="grid" id="cards"></div>
 <div class="savebar"><span id="msg" class="muted" role="status"></span><div class="act"><button id="cancel">Desfazer</button><button class="cta" id="save">Salvar limites</button></div></div>
-<section class="events"><div class="row"><h2>Eventos e alertas</h2><small id="bot">Prévia do Telegram</small></div><div id="feed" aria-live="polite"></div></section>
-<section class="events" id="thermLog" hidden>
- <div class="row"><h2>Temperatura do BTV</h2><div class="tools">
- <select id="windowHours" aria-label="Período do gráfico"><option value="1">Última hora</option><option value="6">Últimas 6 h</option><option value="24" selected>Últimas 24 h</option></select>
- <button id="exportHeat" disabled>Baixar CSV · 24 h</button></div></div>
- <p id="heatNote"></p><div id="plots"></div>
-</section>
+<section class="events" id="previewArea"><div class="row"><h2>Resumo do monitor</h2><small id="bot">Prévia do Telegram</small></div><div id="feed" aria-live="polite"></div></section>
+
 <footer>O traço branco indica o limite mínimo. Cada temporizador exige leituras consecutivas abaixo do limite. RF em dBFS e níveis do MPX em dBr relativos a 75 kHz. O medidor de RDS estima a energia na faixa de 57 kHz, sem verificar os dados transmitidos.</footer>
+</div>
+<div id="archive" hidden>
+ <div id="archiveTitle" class="row"><div><h1 id="pageTitle"></h1><p id="subtitle"></p></div><button id="reloadData">Atualizar</button></div>
+ <div class="filters">
+  <label>Emissora<select id="station"></select></label>
+  <label>Período<select id="hours"><option value="1">Última hora</option><option value="6">Últimas 6 h</option><option value="24" selected>Últimas 24 h</option><option value="168">Últimos 7 dias</option><option value="720">Últimos 30 dias</option><option value="2160">Últimos 90 dias</option></select></label>
+  <label class="logsOnly">Parâmetro<select id="metric"><option value="">Todos</option><option value="rf">RF</option><option value="audio">Áudio</option><option value="pilot">Piloto</option><option value="rds">RDS</option><option value="sdr">Receptor</option></select></label>
+  <label class="logsOnly">Classificação<select id="kind"><option value="">Todas</option><option value="alert">Alerta</option><option value="fault">Falha do receptor</option><option value="recovery">Normalização</option></select></label>
+  <label class="logsOnly">Ordem<select id="order"><option value="desc">Mais recentes</option><option value="asc">Mais antigos</option></select></label>
+  <button id="exportData" class="cta" disabled>Baixar CSV</button>
+ </div>
+ <p id="archiveStatus" role="status"></p>
+ <div id="charts" hidden>
+  <div class="row"><h2 id="seriesTitle"></h2><small id="resolution"></small></div>
+  <p class="hint">A linha indica a média e a faixa mostra os extremos. Toque ou passe o mouse no gráfico para consultar um intervalo.</p>
+  <div class="grid" id="signalPlots"></div>
+  <div class="row heatTitle"><h2>Temperatura do BTV</h2><small>Leitura a cada 10 s · máximas por intervalo</small></div>
+  <section id="temps" aria-label="Temperaturas do BTV"></section>
+  <div id="heatPlots" class="grid"></div>
+ </div>
+ <div id="journal" hidden>
+  <div class="row"><h2 id="total"></h2><small>Horário de Joinville</small></div>
+  <div class="ledger"><div class="logrow legend"><span>Data e hora</span><span>Emissora</span><span>Classificação</span><span>Parâmetro</span><span>Detalhes</span></div><div id="records"></div></div>
+  <div class="row pager"><button id="prev">Anterior</button><small id="pages"></small><button id="next">Próxima</button></div>
+ </div>
+</div>
 </main>
 <script>
 'use strict'
@@ -67,7 +127,8 @@ const api=document.documentElement.dataset.api==='on'
 const $=id=>document.getElementById(id)
 const display=document.documentElement.dataset.display==='on'
 let currentVersion
-let heat=null, past=null, lastPlot=0, loadingHeat=false
+let heat=null
+const subpage=api&&!display&&['/analiticos','/logs'].includes(location.pathname)
 const degrees=x=>Number.isFinite(x)?(x/1000).toFixed(1).replace('.',',')+' °C':'—'
 const fmtHeat=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
 const heatClock=t=>fmtHeat.format(t*1000)
@@ -90,81 +151,16 @@ function sensorCard(s){
  </div></div>`
 }
 function temperatures(data){
- if(data && data.ts===heat?.ts)return
+ if(data&&data.ts===heat?.ts)return
  heat=data
- const valid=data?.sensors.length
- $('temps').hidden=false
- $('temps').innerHTML=valid?data.sensors.map(sensorCard).join(''):'<small>Temperatura do BTV indisponível</small>'
- $('thermLog').hidden=false
- if(!valid){
-  $('heatNote').textContent='Aguardando sensores do BTV.'
-  $('plots').replaceChildren();$('exportHeat').disabled=true
-  past=null;lastPlot=0;return
- }
- $('heatNote').textContent=(data.saved?'':'Falha ao gravar · histórico em memória. ')+
-  'Leitura a cada 10 s · '+heatClock(data.ts)+' em Joinville. Gráfico e CSV atualizados por minuto. Lacunas indicam minutos sem dados.'
- if(!loadingHeat && (!past || Math.floor(data.ts/60)!==lastPlot))loadHeat()
+ $('temps').innerHTML=data?.sensors?.length?data.sensors.map(sensorCard).join(''):'<small>Temperatura do BTV indisponível</small>'
 }
-async function loadHeat(){
- loadingHeat=true
- const minute=Math.floor(heat.ts/60)
- try{
-  const res=await fetch('/thermal',{cache:'no-store',signal:AbortSignal.timeout(5000)})
-  if(!res.ok)throw Error()
-  const rows=await res.json()
-  if(!heat)return
-  past=rows;lastPlot=minute
-  $('exportHeat').disabled=!Object.values(rows).some(a=>a.length)
-  drawPlots()
- }catch(e){
-  past=null;$('plots').textContent='Histórico indisponível. Tentando novamente…'
-  $('exportHeat').disabled=true
- }finally{loadingHeat=false}
-}
-function drawPlots(){
- if(!heat||!past)return
- const count=Number($('windowHours').value)*60,end=lastPlot*60,start=end-(count-1)*60
- $('plots').innerHTML=heat.sensors.map(s=>{
-  const rows=(past[s.id]||[]).filter(r=>r[0]>=start && r[0]<=end)
-  const label=safeLabel(s.label)
-  if(!rows.length)return '<p>'+label+' · sem amostras no período</p>'
-  const low=Math.min(...rows.map(r=>r[1])), high=Math.max(...rows.map(r=>r[2]))
-  const peak=rows.find(r=>r[2]===high)
-  const limit=s.trips.passive??s.trips.hot??s.trips.critical
-  const bottom=Math.floor((low-2000)/5000)*5,top=Math.max(bottom+15,Math.ceil((high+2000)/5000)*5)
-  const y=x=>100*(top-x/1000)/(top-bottom)
-  const x=t=>((t-start)/60+.5)*1000/count
-  const color=high>=limit?'#ffbd69':'#52e1b4'
-  const series=rows.map(([t,,v],i)=>(i&&t-rows[i-1][0]===60?'L':'M')+x(t).toFixed(2)+' '+y(v).toFixed(2)+'h0.01').join('')
-  const ticks=[start,start+Math.floor(count/2)*60,end].map(t=>'<span>'+heatClock(t)+'</span>').join('')
-  return `<div class="row plot-title"><b>${label} · picos por minuto</b><small>Mín. ${degrees(low)} · Pico ${degrees(high)} às ${heatClock(peak[3])} · ${rows.length}/${count} min</small></div>
-  <div class="plot"><aside><span>${top} °C</span><span>${String((top+bottom)/2).replace(".",",")} °C</span><span>${bottom} °C</span></aside>
-  <svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-label="Picos de temperatura · ${label}" role="img">
-  <path d="M0 50H1000 M250 0V100 M500 0V100 M750 0V100" stroke="#26374b" fill="none"/>
-  ${limit && y(limit)>0 && y(limit)<100?'<path d="M0 '+y(limit)+'H1000" stroke="#ffbd69" stroke-dasharray="5 4"/>':''}
-  <path d="${series}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
-  </svg></div><div class="times">${ticks}</div>`
- }).join('')
-}
-$('windowHours').onchange=drawPlots
-$('exportHeat').onclick=()=>{
- if(!heat||!past)return
- const date=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'medium',hourCycle:'h23'})
- const csv=['Sensor;Minuto (Joinville);Mínima (°C);Máxima (°C);Instante do pico']
- for(const s of heat.sensors)for(const [m,lo,hi,t] of past[s.id]||[]){
-  csv.push(['BTV '+safeLabel(s.label),date.format(m*1000),...([lo,hi].map(v=>(v/1000).toFixed(3).replace('.',','))),date.format(t*1000)].join(';'))
- }
- const link=document.createElement('a')
- link.download='sentinela-temperaturas.csv'
- link.href=URL.createObjectURL(new Blob(['\uFEFF'+csv.join('\r\n')],{type:'text/csv;charset=utf-8'}))
- link.click();setTimeout(()=>URL.revokeObjectURL(link.href),3000)
-}
-
 function boxInfo(box){
  if(!box)return
  if(currentVersion&&currentVersion!==box.version){location.reload();return}
  currentVersion=box.version
- temperatures(box.thermal)
+ $('version').textContent='v'+box.version
+ if(subpage&&location.pathname==='/analiticos')temperatures(box.thermal)
  $('lan').hidden=false
  $('lan').textContent=box.ip?(box.ready?'https://'+box.ip+':'+box.port:box.ip+' · painel indisponível'):'Ethernet · aguardando IP'
 }
@@ -194,14 +190,14 @@ function mark(i,k){
 }
 function build(){
  $('cards').innerHTML=rows.map((r,i)=>`<section class="card" style="--color:${i?'#78bafd':'#51e0b8'}">
- <div class="head"><div class="row"><span class="label">RTL-SDR V3 &nbsp; / &nbsp; 0${i+1}${api?' · '+(r.agc?'AGC':pretty(r.gain)+' dB fixo'):''}</span><span class="badge" id="state${i}">Iniciando</span></div>
+ <div class="head"><div class="row"><span class="label">Canal 0${i+1}${api?' · '+(r.agc?'AGC':pretty(r.gain)+' dB fixo'):''}</span><span class="badge" id="state${i}">Iniciando</span></div>
  <div class="row"><h2 title="${escapeHTML(r.name)}">${escapeHTML(r.name)}</h2><span class="freq">${pretty(r.mhz)} <small>MHz</small></span></div>
- ${api?'<small id="at'+i+'"></small>':`<label class="scenario"><small>Simular</small><select id="scene${i}"><option value="ok">Sinal normal</option><option value="low">Áudio baixo</option><option value="silence">Silêncio</option><option value="rf">RF baixa</option><option value="pilot">Sem piloto</option><option value="rds">RDS baixo</option><option value="usb">SDR desconectado</option></select></label>`}</div>
+ ${api?'<small id="at'+i+'"></small>':`<label class="scenario"><small>Simular</small><select id="scene${i}"><option value="ok">Sinal normal</option><option value="low">Áudio baixo</option><option value="silence">Silêncio</option><option value="rf">RF baixa</option><option value="pilot">Sem piloto</option><option value="rds">RDS baixo</option><option value="usb">Receptor desconectado</option></select></label>`}</div>
  ${keys.map(k=>{let s=i+k,[n,min,max,u]=specs[k];return `<div class="metric">
  <div class="row"><b>${n}</b><span class="notice" id="${s}note"></span><span class="value" id="${s}value">—</span></div>
  <div class="meter" id="${s}meter"><div class="fill" id="${s}fill"></div><div class="mark" id="${s}mark"></div></div>
  <input aria-label="${escapeHTML(r.name)} · Limite de ${n} em ${u}" type="range" class="range" min="${min}" max="${max}" step="1" id="${s}limit">
- <div class="row set"><span>Limite &nbsp;<output id="${s}out"></output></span><label>Disparar após <input aria-label="${escapeHTML(r.name)} · Tempo de ${n}" type="number" min="1" max="300" step="1" required inputmode="numeric" id="${s}time"> s</label></div></div>`}).join('')}</section>`).join('')
+ <div class="row set"><span>Limite &nbsp;<output id="${s}out"></output></span><label>Disparar após <input aria-label="${escapeHTML(r.name)} · Tempo de ${n}" type="number" min="1" max="300" step="1" required inputmode="numeric" id="${s}time"> s</label></div></div>`}).join('')}<div class="stack" id="stack${i}"></div></section>`).join('')
  rows.forEach((r,i)=>keys.forEach(k=>{
   for(let suffix of ['limit','time'])$(i+k+suffix).oninput=()=>{mark(i,k);dirty=true;info('Alterações pendentes. Salve para aplicar.','warn')}
  }))
@@ -214,12 +210,26 @@ function paintFeed(){
  $('feed').dataset.key=JSON.stringify(items);$('feed').replaceChildren()
  items.forEach(t=>{let d=document.createElement('div');d.textContent=t;$('feed').append(d)})
 }
+function stack(i,items){
+ const node=$('stack'+i)
+ const signature=JSON.stringify(items.map(({seconds,...rest})=>rest))
+ if(node.dataset.key!==signature){
+  node.dataset.key=signature
+  node.innerHTML=items.length?'<div class="row"><b>Eventos e alertas</b><a href="/logs">Ver logs ↗</a></div>'+items.map(e=>{
+   const active=e.state==='active',recent=e.state==='recent'
+   const label=active?e.label:({audio:'Áudio restabelecido',rf:'RF restabelecida',pilot:'Piloto restabelecido',rds:'RDS restabelecido',sdr:'Receptor normal'})[e.key]
+   return `<div class="inc ${e.state}"><div><strong>${escapeHTML(label)}</strong><small>${active?'Em alerta':recent?'Normalizado':'Resolvido'} · ${e.since}${e.until?' → '+e.until:''}</small></div><time title="Duração" id="duration${i}${e.key}"></time></div>`
+  }).join(''):''
+ }
+ for(const e of items)$('duration'+i+e.key).textContent=hdDuration(e.seconds)
+}
 function show(cs){
  last=cs
  cs.forEach((c,i)=>{
   const alarm=Object.keys(c.active).length>0, pending=Object.values(c.below).some(v=>v>0)
+  if(api)stack(i,c.incidents||[])
   let state=$('state'+i)
-  state.textContent=c.error?'Falha no SDR':!c.m?'Aguardando':alarm?'Alerta':pending?'Em contagem':'Normal'
+  state.textContent=c.error?'Falha no receptor':!c.m?'Aguardando':alarm?'Alerta':pending?'Em contagem':'Normal'
   state.className='badge '+(c.error||alarm?'bad':pending||!c.m?'warn':'ok')
   if(api)$('at'+i).textContent=c.error||c.at||'Sem leitura'
   keys.forEach(k=>{
@@ -232,7 +242,7 @@ function show(cs){
    note.className='notice '+(c.active[k]?'bad':'warn')
   })
  })
- paintFeed()
+ if(!api)paintFeed()
 }
 function event(i,t){preview='';log.unshift(stamp()+' · '+rows[i].name+' · '+t);log.length=Math.min(log.length,30)}
 function tick(){
@@ -240,7 +250,7 @@ function tick(){
   const scene=$('scene'+i).value,r=rows[i]
   if(scene==='usb'){
    if(!c.error)event(i,'Falha do receptor USB')
-   c.error='Sem SDR';c.m=null;c.good=empty();c.below=empty();c.silent=0;return
+   c.error='Sem receptor';c.m=null;c.good=empty();c.below=empty();c.silent=0;return
   }
   if(c.error)event(i,'Leituras retomadas')
   c.error=null;c.at=stamp()
@@ -270,6 +280,10 @@ async function refresh(){
   const res=await fetch('/state',{cache:'no-store',signal:AbortSignal.timeout(3000)})
   if(!res.ok)throw Error()
   const data=await res.json();boxInfo(data.box)
+  live=data.live;connected=true
+  $('mode').textContent=live?'Ethernet · RF real':'Servidor · simulação'
+  $('mode').className='badge '+(live?'ok':'warn')
+  if(subpage)return
   if(!built){rows=data.rows;build()}
   else if(JSON.stringify(rows)!==JSON.stringify(data.rows)){
    const rfChanged=rows.some((r,i)=>['name','mhz','gain','agc','ppm','window'].some(k=>r[k]!==data.rows[i][k]))
@@ -279,12 +293,8 @@ async function refresh(){
     if(wasDirty)info('Receptor alterado em outra janela. Confira os limites antes de editar.','warn')
    }else if(!dirty){rows=data.rows;fillInputs()}
   }
-  live=data.live;connected=true
-  $('mode').textContent=live?'Ethernet · RF real':'Servidor · simulação'
-  $('mode').className='badge '+(live?'ok':'warn')
   $('lead').textContent='Dois receptores · Aquisição simultânea'
-  $('bot').textContent='Histórico local'
-  log=data.log;show(data.channels)
+  show(data.channels)
  }catch(e){
   if(heat)temperatures(null)
   connected=false;$('lan').hidden=true;$('mode').textContent='Sem conexão';$('mode').className='badge bad'
@@ -321,6 +331,11 @@ $('save').onclick=async()=>{
 $('status').onclick=()=>{
  if(!built||(api&&!connected))return info('Sem conexão com o monitor.','bad')
  preview=(live?'':'SIMULAÇÃO · ')+'/status\n'+last.map((c,i)=>rows[i].name+' · '+(c.at||'')+'\n'+(c.error||keys.map(k=>specs[k][0]+' '+$(i+k+'value').textContent+' '+$(i+k+'note').textContent).join('  ·  '))).join('\n\n')
+ if(api){
+  $('previewArea').hidden=!$('previewArea').hidden
+  $('bot').textContent='Prévia de /status · clique novamente para fechar'
+  if($('previewArea').hidden)return
+ }
  paintFeed();$('feed').scrollTop=0;$('feed').scrollIntoView({behavior:'smooth',block:'nearest'})
 }
 // Saída local, sem controles. O desenho é reconstruído apenas se a disposição mudar.
@@ -353,8 +368,8 @@ function hdLayout(data){
  const left=40,step=932,cw=908,accent=[mint,blue]
  const slots=Math.max(...channels.map(c=>c.incidents.length))
  const id=(name,element)=>element.replace(' ',' id="'+name+'" ')
- const recovered={audio:'Áudio restabelecido',rf:'RF restabelecida',pilot:'Piloto restabelecido',rds:'RDS restabelecido',sdr:'SDR reconectado'}
- const label={audio:'Áudio baixo',rf:'RF baixa',pilot:'Piloto baixo',rds:'RDS baixo',sdr:'SDR sem leitura'}
+ const recovered={audio:'Áudio restabelecido',rf:'RF restabelecida',pilot:'Piloto restabelecido',rds:'RDS restabelecido',sdr:'Receptor normal'}
+ const label={audio:'Áudio baixo',rf:'RF baixa',pilot:'Piloto baixo',rds:'RDS baixo',sdr:'Sem leitura'}
  function incident(e,i,y){
   const active=e.state==='active',recent=e.state==='recent'
   const color=active?'#ff7382':recent?'#56edac':'#e2ebf8'
@@ -362,7 +377,7 @@ function hdLayout(data){
   const stroke=active?'#b84054':recent?'#1b775b':'#384a61'
   let title=active?label[e.key]:recovered[e.key]
   if(active&&e.key==='audio'&&e.label.includes('silêncio'))title='Possível silêncio'
-  if(active&&e.key==='sdr'&&e.label.includes('saturação'))title='SDR saturado'
+  if(active&&e.key==='sdr'&&e.label.includes('saturação'))title='Saturação'
   let s=R(0,0,cw,71,fill,12,stroke,1.25)
   const icon=active?mark([...keys,'sdr'].indexOf(e.key),color):ico(recent?1:2,color)
   const signal=R(0,7,6,57,color,3)+C(46,35.5,24,color,'none',0,.16)+group(46,35.5,icon,active ? .90 : .74)
@@ -379,7 +394,7 @@ function hdLayout(data){
   const r=rows[i],color=accent[i],count=c.incidents.filter(e=>e.state==='active').length
   const head=100,dy=(1042-172-head-(slots?54+slots*79:0))/4,height=head+4*dy
   let s=R(0,0,cw,height,panel,17,border,1.5)+path('M17 1H891',color,3)
-  s+=T(25,34,'RTL-SDR V3    /    0'+(i+1)+'   ·   '+(r.agc?'AGC':pretty(r.gain)+' dB FIXO'),17,dim,700,'start',1.35)
+  s+=T(25,34,'CANAL 0'+(i+1)+'   ·   '+(r.agc?'AGC':pretty(r.gain)+' dB FIXO'),17,dim,700,'start',1.35)
   const title=Array.from(r.name)
   s+=T(24,79,title.length>21?title.slice(0,20).join('')+'…':r.name,title.length>14?24:37,white,700,'start',-.9)
   s+=M(884,78,pretty(r.mhz)+' MHz',34,color,700,'end')
@@ -471,7 +486,7 @@ function startHDMI(){
    for(const k of keys){
     const code=i+k,muted=k!=='rf'&&(c.below.rf||c.active.rf)
     const value=muted||!c.m?null:c.m[k],unit=specs[k][3]
-    const note=!c.m?(c.error?'Sem leitura':'Aguardando SDR'):muted?'Leitura suspensa por RF baixa':
+    const note=!c.m?(c.error?'Sem leitura':'Aguardando receptor'):muted?'Leitura suspensa por RF baixa':
       c.below[k]&&!c.active[k]?pretty(c.below[k])+' / '+r.delays[k]+' s abaixo do limite':
       'Limite  '+r.limits[k]+' '+unit+'   ·   '+r.delays[k]+' s'
     set('note'+code,note)
@@ -496,8 +511,173 @@ function startHDMI(){
  poll()
 }
 
+// A escala de tempo vem do equipamento. Cada posição vazia interrompe a curva.
+const metrics=[['rf','Sinal de RF','dBFS'],['audio','Áudio L+R','dBr'],['pilot','Piloto · 19 kHz','dBr'],
+ ['rds','RDS · 57 kHz','dBr'],['rds_raw','RDS por bloco','dBr'],['rds_floor','Piso estimado de RDS','dBr'],['clip','Amostras saturadas','%']]
+const dateFmt=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'})
+const localDate=t=>dateFmt.format(t*1000)
+const decimal=x=>Number.isFinite(x)?x.toFixed(4).replace(/0{0,3}$/,'').replace('.',','):'—'
+function graph(container,name,unit,points,data,color,thermal=false){
+ const card=document.createElement('article')
+ card.className='chart'
+ const valid=points.filter(p=>p[1]!=null)
+ card.innerHTML='<div class="row"><h3>'+escapeHTML(name)+'</h3><small>'+unit+'</small></div>'
+ container.append(card)
+ if(!valid.length){
+  const empty=document.createElement('p');empty.className='empty';empty.textContent='Sem leituras no período'
+  card.append(empty);return
+ }
+ const low=Math.min(...valid.map(p=>p[1])), high=Math.max(...valid.map(p=>p[3]))
+ const digits=unit==='%'?4:1
+ const fmt=x=>x.toFixed(digits).replace('.',',')
+ const total=(data.end-data.start+60)/(60*data.step)
+ const last=valid[valid.length-1]
+ const when=i=>data.start+i*data.step*60
+ const details=p=>localDate(when(p[0])).slice(0,-3)+' · mín. '+fmt(p[1])+(thermal?'':' · méd. '+fmt(p[2]))+' · máx. '+fmt(p[3])+' '+unit
+ card.innerHTML+='<p class="stats">Mín. '+fmt(low)+' &nbsp; · &nbsp; Máx. '+fmt(high)+' &nbsp; · &nbsp; '+valid.length+'/'+total+' intervalos</p><canvas role="img" aria-label="'+escapeHTML(name)+'"></canvas><small class="readout"></small>'
+ const canvas=card.querySelector('canvas'),readout=card.querySelector('.readout')
+ const ctx=canvas.getContext('2d'),lookup=new Map(valid.map(p=>[p[0],p]))
+ const pad=Math.max(unit==='%' ? .001 : 1,(high-low)*.12),min=low-pad,max=high+pad
+ const label=t=>total*data.step<=1440?heatClock(t):localDate(t).slice(0,5)
+ const margin=unit==='%'?62:48
+ function draw(cursor){
+  const width=canvas.clientWidth, height=canvas.clientHeight, ratio=Math.min(devicePixelRatio||1,2)
+  if(width<=margin+12)return
+  canvas.width=width*ratio;canvas.height=height*ratio;ctx.scale(ratio,ratio)
+  const x=i=>margin+i*(width-margin-10)/(total-1),y=v=>15+(max-v)*(height-45)/(max-min)
+  ctx.font='11px system-ui';ctx.textAlign='right'
+  for(let j=0;j<4;j++){
+   const v=min+j*(max-min)/3
+   ctx.fillStyle='#a0b4ca';ctx.fillText(fmt(v),margin-6,y(v)+4)
+   ctx.fillStyle='#23364a';ctx.fillRect(margin,y(v),width-margin-10,1)
+  }
+  for(const j of [0,.5,1]){
+   const index=Math.floor((total-1)*j)
+   ctx.textAlign=j===0?'left':j===1?'right':'center';ctx.fillStyle='#a0b4ca'
+   ctx.fillText(label(when(index)),x(index),height-8)
+  }
+  ctx.fillStyle=color;ctx.globalAlpha=.23
+  for(const [i,l,,h] of valid)ctx.fillRect(x(i)-.6,y(h),Math.max(1.2,(width-margin-10)/total),Math.max(1,y(l)-y(h)))
+  ctx.globalAlpha=1;ctx.strokeStyle=color;ctx.lineWidth=1.7;ctx.beginPath()
+  for(const [i,,v] of valid){
+   if(lookup.has(i-1))ctx.lineTo(x(i),y(v))
+   else {ctx.moveTo(x(i),y(v));ctx.fillRect(x(i)-1.5,y(v)-1.5,3,3)}
+  }
+  ctx.stroke()
+  const cur=cursor===undefined?last[0]:Math.min(total-1,Math.max(0,Math.round((cursor-margin)*(total-1)/(width-margin-10))))
+  if(cursor!==undefined){ctx.fillStyle='#f5ffffa6';ctx.fillRect(x(cur),8,1,height-30)}
+  readout.textContent=lookup.has(cur)?details(lookup.get(cur)):localDate(when(cur)).slice(0,-3)+' · Sem dados'
+ }
+ canvas.onpointermove=canvas.onpointerdown=e=>draw(e.offsetX)
+ canvas.onpointerleave=()=>draw()
+ draw()
+}
+function chartPage(data,station){
+ const area=$('signalPlots'),temps=$('heatPlots')
+ area.replaceChildren();temps.replaceChildren()
+ $('seriesTitle').textContent=station?.[2]||'Recepção'
+ $('resolution').textContent='Intervalos de '+data.step+' min · horário de Joinville'
+ const color=station?.[1]===2?'#80bcff':'#55ddbd'
+ metrics.forEach(([key,name,unit],j)=>graph(area,name,unit,data.rows.map(r=>[r[0],...r.slice(1+3*j,4+3*j)]),data,color))
+ const sensors=new Map()
+ for(const [id,i,lo,hi] of data.heat){
+  if(!sensors.has(id))sensors.set(id,[])
+  sensors.get(id).push([i,lo/1000,hi/1000,hi/1000])
+ }
+ for(const [id,values] of sensors)graph(temps,heat?.sensors.find(s=>s.id===id)?.label||id,'°C',values,data,'#59dfcd',true)
+ if(!sensors.size)temps.textContent='Sem histórico térmico no período.'
+ $('exportData').disabled=!data.rows.length&&!data.heat.length
+ $('exportData').onclick=()=>{
+  const csv=[['Início (Joinville)','Intervalo (min)','Canal','Emissora','MHz','Parâmetro','Unidade','Mínimo','Média','Máximo','Hora do pico térmico']]
+  for(const [i,...vals] of data.rows)metrics.forEach(([key,n,u],j)=>{
+   const [lo,avg,hi]=vals.slice(j*3,j*3+3)
+   if(lo!=null)csv.push([localDate(data.start+i*data.step*60),data.step,station[1],station[2],pretty(station[3]),n,u,decimal(lo),decimal(avg),decimal(hi),''])
+  })
+  for(const [id,i,lo,hi,peak] of data.heat)csv.push([localDate(data.start+i*data.step*60),data.step,'','','',id,'°C',decimal(lo/1000),'',decimal(hi/1000),localDate(peak)])
+  const field=v=>{
+   const s=String(v)
+   return '"'+(/^[=+@-]/.test(s)&&!/^[-+]?[0-9]+(,[0-9]+)?$/.test(s)?"'":'')+s.replaceAll('"','""')+'"'
+  }
+  const link=document.createElement('a')
+  link.download='sentinela-analiticos.csv'
+  link.href=URL.createObjectURL(new Blob(['\ufeff'+csv.map(row=>row.map(field).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}))
+  link.click();setTimeout(()=>URL.revokeObjectURL(link.href),5000)
+ }
+}
+function logPage(data,page){
+ const stations=new Map(data.stations.map(s=>[s[0],s]))
+ const labels={alert:'Alerta',fault:'Falha do receptor',recovery:'Normalização'}
+ const params={audio:'Áudio',rf:'RF',pilot:'Piloto',rds:'RDS',sdr:'Receptor'}
+ $('total').textContent=data.count+' registro'+(data.count===1?'':'s')
+ $('records').innerHTML=data.rows.map(([ts,id,key,kind,detail])=>{
+  const [,slot,name,freq]=stations.get(id),date=localDate(ts)
+  return '<div class="logrow"><time>'+date.slice(0,10)+'<small>'+date.slice(-8)+'</small></time><span>'+escapeHTML(name)+
+   '<small>Canal 0'+slot+' · '+pretty(freq)+' MHz</small></span><b class="'+kind+'">'+labels[kind]+'</b><span>'+
+   params[key]+'</span><span class="detail">'+escapeHTML(detail.replace(/^(ALERTA|NORMALIZADO|Receptor) · /,''))+'</span></div>'
+ }).join('')||'<p class="emptyLog">Nenhum registro com estes filtros.</p>'
+ $('pages').textContent='Página '+(page+1)+' de '+Math.max(1,Math.ceil(data.count/50))
+ $('prev').disabled=!page;$('next').disabled=(page+1)*50>=data.count
+}
+function archivePage(isLog){
+ $('monitor').hidden=true;$('archive').hidden=false
+ $('journal').hidden=!isLog;$('charts').hidden=isLog;$('exportData').hidden=isLog
+ document.querySelectorAll('.logsOnly').forEach(el=>el.hidden=!isLog)
+ $('pageTitle').textContent=isLog?'Logs':'Dados analíticos'
+ document.title=$('pageTitle').textContent+' · FM Sentinela'
+ $('subtitle').textContent=isLog?'Eventos e alertas por emissora · até 90 dias':'Histórico de recepção e temperatura · até 90 dias'
+ $(isLog?'logsLink':'chartsLink').setAttribute('aria-current','page')
+ const station=$('station')
+ let seq=0,page=0,timeout,resize,redraw
+ async function load(){
+  const id=++seq
+  clearTimeout(timeout)
+  $('archiveStatus').textContent='Consultando histórico…'
+  $('prev').disabled=$('next').disabled=true
+  $('exportData').disabled=true
+  try{
+   const filters=new URLSearchParams({page})
+   for(const key of ['station','hours','metric','kind','order'])if($(key).value)filters.set(key,$(key).value)
+   const res=await fetch((isLog?'/api/logs?':'/api/series?')+filters,{cache:'no-store',signal:AbortSignal.timeout(30000)})
+   if(!res.ok)throw Error()
+   const data=await res.json()
+   if(id!==seq)return
+   if(isLog&&page&&page*50>=data.count){page=0;return load()}
+   const selected=Number(filters.get('station'))||data.station||0
+   station.replaceChildren()
+   if(isLog)station.add(new Option('Todas as emissoras','0'))
+   for(const [key,slot,name,mhz] of data.stations)station.add(new Option('0'+slot+' · '+name+' · '+pretty(mhz)+' MHz',key))
+   if(!station.length)station.add(new Option('Aguardando leituras','0'))
+   station.value=String(selected)
+   if(station.selectedIndex<0){station.selectedIndex=0;page=0;return load()}
+   if(isLog)logPage(data,page)
+   else{redraw=()=>chartPage(data,data.stations.find(s=>s[0]===selected));redraw()}
+   $('archiveStatus').textContent=[data.live?'':'SIMULAÇÃO',data.error,data.heatError?'Falha na gravação térmica.':'',data.dropped?'Registros perdidos · '+data.dropped:'',
+    isLog?'':'Lacunas indicam ausência de leituras válidas.', 'Consultado às '+heatClock(Date.now()/1000)].filter(Boolean).join(' · ')
+   $('archiveStatus').className=(data.error||data.heatError||data.dropped)?'warn':''
+  }catch(e){
+   if(id!==seq)return
+   redraw=null
+   for(const id of ['records','signalPlots','heatPlots','total','seriesTitle','resolution','pages'])$(id).replaceChildren()
+   $('archiveStatus').className='bad'
+   $('archiveStatus').textContent='Falha ao consultar o histórico. Tente atualizar novamente.'
+  }
+  if(id===seq)timeout=setTimeout(load,isLog?15000:60000)
+ }
+ for(const el of document.querySelectorAll('.filters select'))el.onchange=()=>{page=0;load()}
+ $('reloadData').onclick=load
+ $('prev').onclick=()=>{page--;load()}
+ $('next').onclick=()=>{page++;load()}
+ window.addEventListener('resize',()=>{clearTimeout(resize);resize=setTimeout(()=>redraw?.(),180)})
+ load()
+}
+
 if(display)startHDMI()
-else if(api){refresh();setInterval(refresh,500)}
+else if(api){
+ $('previewArea').hidden=true
+ if(subpage)archivePage(location.pathname==='/logs')
+ else $('homeLink').setAttribute('aria-current','page')
+ refresh();setInterval(refresh,subpage?10000:500)
+}
 else{
  try{
   let stored=JSON.parse(localStorage.getItem('fm2'))
