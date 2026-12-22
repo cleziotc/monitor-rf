@@ -82,6 +82,8 @@ class AuditPanel(unittest.TestCase):
             wall.return_value += 901
             store.sweep()
             store.sweep()
+            # O administrador também pode ter expirado. A consulta usa uma nova sessão.
+            self.admin = self.signed()
             events = self.rows('actor=plantao')
             self.assertEqual([e['action'] for e in events],['Expiração','Monitor','Login'])
             self.assertEqual(events[0]['ts'],1800000900)
