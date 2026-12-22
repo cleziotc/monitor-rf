@@ -71,6 +71,17 @@ main nav a{padding:11px 0 12px}
 .chart .readout{display:block;min-height:18px;margin-top:7px;font-variant-numeric:tabular-nums}
 .chart .empty,.emptyLog{padding:55px 5px;text-align:center;color:var(--muted)}
 .heatTitle{margin:26px 0 12px}
+#logTabs{display:inline-flex;gap:4px;background:#0b1624;border:1px solid var(--line);padding:4px;border-radius:12px;margin-bottom:14px}
+#logTabs button{display:flex;align-items:center;gap:7px;border:1px solid transparent;padding:9px 14px;background:transparent;color:#b3c6db}
+#logTabs button[aria-pressed=true]{color:#73ebcb;background:#143337;border-color:#275652}
+#logTabs button:hover{color:#fff}
+#logTabs svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+#ledger.audit .result{justify-self:start;border-radius:6px;padding:4px 8px;background:#1c3047;color:#95ceff}
+#ledger.audit .recovery{background:#103532;color:#75efd0}
+#ledger.audit .alert{background:#3a202c;color:#ff98a4}
+#ledger.audit .fault{background:#362c1d;color:#ffd293}
+#ledger.audit .reference{font:11px monospace;letter-spacing:.4px;color:#99b3ce;margin-top:6px}
+@media(min-width:781px){#ledger.audit .logrow{grid-template-columns:100px minmax(115px,1fr) 109px 100px 2fr}}
 .ledger{margin:14px 0;border:1px solid var(--line);border-radius:14px;background:#101d2c;overflow:hidden}
 .logrow{display:grid;align-items:center;grid-template-columns:105px 1.2fr 124px 92px 2fr;gap:14px;padding:14px 16px;font-size:13px;border-top:1px solid var(--line)}
 .logrow.legend{background:#182a40;letter-spacing:.9px;font-size:11px;text-transform:uppercase;color:#b2c8e1;border:0;font-weight:700}
@@ -114,11 +125,24 @@ html[data-viewer=on] #homeLink:after{content:'Consulta';display:inline-block;fon
 </div>
 <div id="archive" hidden>
  <div id="archiveTitle" class="row"><div><h1 id="pageTitle"></h1><p id="subtitle"></p></div><button id="reloadData">Atualizar</button></div>
+ <div id="logTabs" role="group" aria-label="Tipo de histórico" hidden>
+  <button id="radioTab" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>Eventos de RF</button>
+  <button id="auditTab" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6q0 7 8 11 8-4 8-11V5zM8 12l3 3 5-6"/></svg>Auditoria</button>
+ </div>
  <div class="filters">
-  <label>Emissora<select id="station"></select></label>
+  <label id="actorField" hidden>Conta<select id="actor"><option value="">Todas as contas</option></select></label>
+  <label id="stationField">Emissora<select id="station"></select></label>
   <label>Período<select id="hours"><option value="1">Última hora</option><option value="6">Últimas 6 h</option><option value="24" selected>Últimas 24 h</option><option value="168">Últimos 7 dias</option><option value="720">Últimos 30 dias</option><option value="2160">Últimos 90 dias</option></select></label>
-  <label class="logsOnly">Parâmetro<select id="metric"><option value="">Todos</option><option value="rf">RF</option><option value="audio">Áudio</option><option value="pilot">Piloto</option><option value="rds">RDS</option><option value="sdr">Receptor</option></select></label>
-  <label class="logsOnly">Classificação<select id="kind"><option value="">Todas</option><option value="alert">Alerta</option><option value="fault">Falha do receptor</option><option value="recovery">Normalização</option></select></label>
+  <label id="metricField" class="logsOnly">Parâmetro<select id="metric"><option value="">Todos</option><option value="rf">RF</option><option value="audio">Áudio</option><option value="pilot">Piloto</option><option value="rds">RDS</option><option value="sdr">Receptor</option></select></label>
+  <label id="kindField" class="logsOnly">Classificação<select id="kind"><option value="">Todas</option><option value="alert">Alerta</option><option value="fault">Falha do receptor</option><option value="recovery">Normalização</option></select></label>
+  <label id="actionField" hidden>Ação<select id="action">
+   <option value="">Todas as ações</option>
+   <optgroup label="Sessões"><option>Login</option><option>Logout</option><option>Expiração</option><option>Encerramento</option><option>Acesso</option><option>Escuta</option></optgroup>
+   <optgroup label="Páginas"><option>Monitor</option><option>Dados analíticos</option><option>Logs</option></optgroup>
+   <optgroup label="Administração"><option>Configurações</option><option>Receptores</option><option>Limites</option><option>Usuários</option><option>Telegram</option><option>Teste do bot</option></optgroup>
+   <optgroup label="Sistema"><option>Atualizações</option><option>Verificação</option><option>Instalação</option><option>Reversão</option><option>Serviço</option></optgroup>
+  </select></label>
+  <label id="resultField" hidden>Resultado<select id="result"><option value="">Todos</option><option>Sucesso</option><option>Falha</option><option>Negado</option><option>Solicitado</option></select></label>
   <label class="logsOnly">Ordem<select id="order"><option value="desc">Mais recentes</option><option value="asc">Mais antigos</option></select></label>
   <button id="exportData" class="cta" disabled>Baixar CSV</button>
  </div>
@@ -128,12 +152,14 @@ html[data-viewer=on] #homeLink:after{content:'Consulta';display:inline-block;fon
   <p class="hint">A linha indica a média e a faixa mostra os extremos. Toque ou passe o mouse no gráfico para consultar um intervalo.</p>
   <div class="grid" id="signalPlots"></div>
   <div class="row heatTitle"><h2>Temperatura do sistema</h2><small>Leitura a cada 10 s · máximas por intervalo</small></div>
-  <section id="temps" aria-label="Temperaturas do BTV"></section>
+  <section id="temps" aria-label="Temperaturas do sistema"></section>
   <div id="heatPlots" class="grid"></div>
  </div>
  <div id="journal" hidden>
   <div class="row"><h2 id="total"></h2><small>Horário de Brasília</small></div>
-  <div class="ledger"><div class="logrow legend"><span>Data e hora</span><span>Emissora</span><span>Classificação</span><span>Parâmetro</span><span>Detalhes</span></div><div id="records"></div></div>
+  <div class="ledger" id="ledger">
+   <div class="logrow legend" id="auditLegend" hidden><span>Data e hora</span><span>Conta · IP</span><span>Ação</span><span>Resultado</span><span>Detalhes</span></div>
+   <div class="logrow legend" id="radioLegend"><span>Data e hora</span><span>Emissora</span><span>Classificação</span><span>Parâmetro</span><span>Detalhes</span></div><div id="records"></div></div>
   <div class="row pager"><button id="prev">Anterior</button><small id="pages"></small><button id="next">Próxima</button></div>
  </div>
 </div>
@@ -726,20 +752,42 @@ function chartPage(data,station){
   link.click();setTimeout(()=>URL.revokeObjectURL(link.href),5000)
  }
 }
+function auditPage(data,page,selected){
+ const actor=$('actor')
+ actor.replaceChildren()
+ actor.add(new Option('Todas as contas',''))
+ for(const name of data.actors)actor.add(new Option(name,name))
+ if(selected&&!data.actors.includes(selected))actor.add(new Option(selected,selected))
+ actor.value=selected
+ const colors={'Sucesso':'recovery','Falha':'alert','Negado':'fault','Solicitado':''}
+ const rows=data.rows.map(row=>{
+  const date=localDate(row.ts)
+  const ref=row.ref?'<small class="reference">Sessão · '+escapeHTML(row.ref)+'</small>':''
+  return '<div class="logrow"><time>'+date.slice(0,10)+'<small>'+date.slice(-8)+'</small></time>'+
+   '<span><strong>'+escapeHTML(row.actor)+'</strong><small>'+escapeHTML(row.ip)+'</small></span>'+
+   '<span>'+escapeHTML(row.action)+'</span><b class="result '+colors[row.result]+'">'+escapeHTML(row.result)+'</b>'+
+   '<span class="detail">'+escapeHTML(row.detail)+ref+'</span></div>'
+ })
+ showRecords(data.count,page,rows)
+}
 function logPage(data,page){
  const stations=new Map(data.stations.map(s=>[s[0],s]))
  const labels={alert:'Alerta',fault:'Falha do receptor',recovery:'Normalização'}
  const params={audio:'Áudio',rf:'RF',pilot:'Piloto',rds:'RDS',sdr:'Receptor'}
- $('total').textContent=data.count+' registro'+(data.count===1?'':'s')
- $('records').innerHTML=data.rows.map(([ts,id,key,kind,detail,seconds])=>{
+ const rows=data.rows.map(([ts,id,key,kind,detail,seconds])=>{
   const duration=kind==='recovery'?'<b class="elapsedLog">Duração · '+(Number.isInteger(seconds)&&seconds>=0?hdDuration(seconds):'indisponível')+'</b>':''
   const [,slot,name,freq]=stations.get(id),date=localDate(ts)
   return '<div class="logrow"><time>'+date.slice(0,10)+'<small>'+date.slice(-8)+'</small></time><span>'+escapeHTML(name)+
    '<small>Canal 0'+slot+' · '+pretty(freq)+' MHz</small></span><b class="'+kind+'">'+labels[kind]+'</b><span>'+
    params[key]+'</span><span class="detail">'+escapeHTML(detail.replace(/^(ALERTA|NORMALIZADO|Receptor) · /,''))+duration+'</span></div>'
- }).join('')||'<p class="emptyLog">Nenhum registro com estes filtros.</p>'
- $('pages').textContent='Página '+(page+1)+' de '+Math.max(1,Math.ceil(data.count/50))
- $('prev').disabled=!page;$('next').disabled=(page+1)*50>=data.count
+ })
+ showRecords(data.count,page,rows)
+}
+function showRecords(count,page,rows){
+ $('total').textContent=count+' registro'+(count===1?'':'s')
+ $('records').innerHTML=rows.join('')||'<p class="emptyLog">Nenhum registro com estes filtros.</p>'
+ $('pages').textContent='Página '+(page+1)+' de '+Math.max(1,Math.ceil(count/50))
+ $('prev').disabled=!page;$('next').disabled=(page+1)*50>=count
 }
 function archivePage(isLog){
  $('monitor').hidden=true;$('archive').hidden=false
@@ -750,7 +798,26 @@ function archivePage(isLog){
  $('subtitle').textContent=isLog?'Eventos e alertas por emissora · até 90 dias':'Histórico de recepção e temperatura · até 90 dias'
  $(isLog?'logsLink':'chartsLink').setAttribute('aria-current','page')
  const station=$('station')
- let seq=0,page=0,timeout,resize,redraw
+ let seq=0,page=0,timeout,resize,redraw,audit=false
+ if(isLog&&!readOnly&&$('account')){
+  const original=$('subtitle').textContent
+  $('logTabs').hidden=false
+  function selectTab(next){
+   if(next===audit)return
+   audit=next
+   page=0
+   $('radioTab').setAttribute('aria-pressed',String(!audit))
+   $('auditTab').setAttribute('aria-pressed',String(audit))
+   $('subtitle').textContent=audit?'Sessões e ações no painel · acesso administrativo · até 90 dias':original
+   for(const id of ['stationField','metricField','kindField','radioLegend'])$(id).hidden=audit
+   for(const id of ['actorField','actionField','resultField','auditLegend'])$(id).hidden=!audit
+   for(const id of ['records','total','pages'])$(id).replaceChildren()
+   $('ledger').className=audit?'ledger audit':'ledger'
+   return load()
+  }
+  $('auditTab').onclick=()=>selectTab(true)
+  $('radioTab').onclick=()=>selectTab(false)
+ }
  async function load(){
   const id=++seq
   clearTimeout(timeout)
@@ -759,21 +826,25 @@ function archivePage(isLog){
   $('exportData').disabled=true
   try{
    const filters=new URLSearchParams({page})
-   for(const key of ['station','hours','metric','kind','order'])if($(key).value)filters.set(key,$(key).value)
-   const res=await (globalThis.fmFetch||fetch)((isLog?'/api/logs?':'/api/series?')+filters,{cache:'no-store',signal:AbortSignal.timeout(30000)})
+   const keys=audit?['actor','hours','action','result','order']:['station','hours','metric','kind','order']
+   for(const key of keys)if($(key).value)filters.set(key,$(key).value)
+   const res=await (globalThis.fmFetch||fetch)((audit?'/api/audit?':isLog?'/api/logs?':'/api/series?')+filters,{cache:'no-store',signal:AbortSignal.timeout(30000)})
    if(!res.ok)throw Error()
    const data=await res.json()
    if(id!==seq)return
    if(isLog&&page&&page*50>=data.count){page=0;return load()}
-   const selected=Number(filters.get('station'))||data.station||0
-   station.replaceChildren()
-   if(isLog)station.add(new Option('Todas as emissoras','0'))
-   for(const [key,slot,name,mhz] of data.stations)station.add(new Option('0'+slot+' · '+name+' · '+pretty(mhz)+' MHz',key))
-   if(!station.length)station.add(new Option('Aguardando leituras','0'))
-   station.value=String(selected)
-   if(station.selectedIndex<0){station.selectedIndex=0;page=0;return load()}
-   if(isLog)logPage(data,page)
-   else{redraw=()=>chartPage(data,data.stations.find(s=>s[0]===selected));redraw()}
+   if(audit)auditPage(data,page,filters.get('actor')||'')
+   else{
+    const selected=Number(filters.get('station'))||data.station||0
+    station.replaceChildren()
+    if(isLog)station.add(new Option('Todas as emissoras','0'))
+    for(const [key,slot,name,mhz] of data.stations)station.add(new Option('0'+slot+' · '+name+' · '+pretty(mhz)+' MHz',key))
+    if(!station.length)station.add(new Option('Aguardando leituras','0'))
+    station.value=String(selected)
+    if(station.selectedIndex<0){station.selectedIndex=0;page=0;return load()}
+    if(isLog)logPage(data,page)
+    else{redraw=()=>chartPage(data,data.stations.find(s=>s[0]===selected));redraw()}
+   }
    $('archiveStatus').textContent=[data.live?'':'SIMULAÇÃO',data.error,data.heatError?'Falha na gravação térmica.':'',data.dropped?'Registros perdidos · '+data.dropped:'',
     isLog?'':'Lacunas indicam ausência de leituras válidas.', 'Consultado às '+heatClock(Date.now()/1000)].filter(Boolean).join(' · ')
    $('archiveStatus').className=(data.error||data.heatError||data.dropped)?'warn':''

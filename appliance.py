@@ -487,3 +487,80 @@ class History:
                     FROM thermal WHERE minute BETWEEN ? AND ? GROUP BY sensor,bucket ORDER BY sensor,bucket''',
                     (start,step,start,end)).fetchall()
         return data
+
+
+class Audit:
+    """Diário local do painel, independente do histórico de medições."""
+    def __init__(self, path):
+        self.path = path
+        self.dropped = 0
+        self.lock = threading.Lock()
+        self.next_cleanup = 0
+
+    @contextlib.contextmanager
+    def connection(self):
+        with contextlib.closing(sqlite3.connect(self.path, timeout=1)) as db, db:
+            db.row_factory = sqlite3.Row
+            db.execute("""CREATE TABLE IF NOT EXISTS audit(
+                id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, actor TEXT NOT NULL,
+                ip TEXT NOT NULL, action TEXT NOT NULL, result TEXT NOT NULL,
+                detail TEXT NOT NULL, ref TEXT NOT NULL)""")
+            db.execute("CREATE INDEX IF NOT EXISTS audit_time ON audit(ts,id)")
+            db.execute("CREATE INDEX IF NOT EXISTS audit_actor ON audit(actor,ts)")
+            db.execute("CREATE INDEX IF NOT EXISTS audit_session ON audit(ref,action)")
+            yield db
+
+    def record(self, actor, ip, action, result, detail, ref='', ts=None):
+        # Apenas campos selecionados pelo servidor. A referência não autentica a sessão.
+        now = int(time.time())
+        with self.lock:
+            try:
+                with self.connection() as db:
+                    db.execute("""INSERT INTO audit(ts,actor,ip,action,result,detail,ref)
+                                  VALUES(?,?,?,?,?,?,?)""",
+                               (now if ts is None else int(ts), actor, ip, action, result, detail, ref))
+            except sqlite3.Error:
+                self.dropped += 1
+                print('Falha ao registrar auditoria do painel.', flush=True)
+
+    def maintain(self, startup=False):
+        now = int(time.time())
+        if not startup and now < self.next_cleanup:
+            return
+        with self.lock:
+            try:
+                with self.connection() as db:
+                    db.execute('DELETE FROM audit WHERE ts<=?', (now-DAYS*86400,))
+                    if startup:
+                        # Sessões ficam na memória. Não atribuir um logout ao operador.
+                        db.execute("""INSERT INTO audit(ts,actor,ip,action,result,detail,ref)
+                            SELECT ?,a.actor,a.ip,'Encerramento','Sucesso',
+                            'Sessão anterior encerrada por reinício. Horário da detecção.',a.ref
+                            FROM audit a WHERE a.action='Login' AND a.result='Sucesso'
+                            AND NOT EXISTS (SELECT 1 FROM audit b WHERE b.ref=a.ref
+                            AND b.action IN ('Logout','Expiração','Encerramento'))""", (now,))
+                self.next_cleanup = now + 60
+            except sqlite3.Error:
+                print('Falha na manutenção da auditoria.', flush=True)
+
+    def read(self, params, now):
+        hours = int(params.get('hours', 24))
+        page = int(params.get('page', 0))
+        order = params.get('order', 'desc')
+        if hours not in PERIODS or not 0 <= page <= 10**8 or order not in ('asc','desc'):
+            raise ValueError()
+        where, args = 'ts>? AND ts<=?', [now-hours*3600, now]
+        for key in ('actor','action','result'):
+            if params.get(key):
+                where += ' AND '+key+'=?'
+                args.append(params[key])
+        with self.connection() as db:
+            db.execute('BEGIN')
+            actors = [r[0] for r in db.execute(
+                'SELECT DISTINCT actor FROM audit WHERE ts>? ORDER BY actor COLLATE NOCASE',
+                (now-DAYS*86400,))]
+            count = db.execute('SELECT COUNT(*) FROM audit WHERE '+where, args).fetchone()[0]
+            rows = [dict(r) for r in db.execute(
+                'SELECT ts,actor,ip,action,result,detail,ref FROM audit WHERE '+where+
+                f' ORDER BY ts {order},id {order} LIMIT 50 OFFSET ?', args+[page*50])]
+        return dict(actors=actors, count=count, rows=rows, dropped=self.dropped)

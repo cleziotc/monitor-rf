@@ -405,55 +405,111 @@ WEB_PAGES = ('/', '/analiticos', '/logs', '/configuracoes', '/atualizacoes')
 
 class Sessions:
     """Só a interação humana renova o prazo. As leituras e o áudio não o alteram."""
-    def __init__(self, password, viewers):
+    def __init__(self, password, viewers, audit=None):
         self.password = password.encode()
         self.viewers = viewers
+        self.audit = audit
         self.lock = threading.Lock()
         self.active = {}
         self.failures = {}
+        self.rejections = {}
+
+    def rejected(self, address, action):
+        # Uma ocorrência por IP e operação a cada 30 s para requisições sem sessão.
+        if not self.audit:
+            return
+        now = time.monotonic()
+        with self.lock:
+            self.rejections = {k:t for k,t in self.rejections.items() if t > now}
+            key = (address, action)
+            if key in self.rejections:
+                return
+            self.rejections[key] = now+30
+        self.audit.record('(sem sessão)', address, 'Acesso', 'Negado', action+' · Requisição inválida ou sem sessão')
+
+    def _close(self, token, action, reason, now, ip=None):
+        s = self.active.pop(token, None)
+        if not s or not self.audit:
+            return
+        end = min(now, s['until'])
+        duration = max(0, int(end-s['start']))
+        detail = f'{reason} · Duração {duration//3600:02}:{duration//60%60:02}:{duration%60:02}'
+        self.audit.record(s['actor'], ip or s['ip'], action, 'Sucesso', detail,
+                          s['ref'], ts=time.time()-(now-end))
+
+    def _valid(self, token, now):
+        s = self.active.get(token)
+        if not s:
+            return None
+        if s['until'] <= now:
+            self._close(token, 'Expiração', '15 minutos de inatividade', now)
+        elif s['viewer'] and not self.viewers.current(s['viewer']):
+            self._close(token, 'Encerramento', 'Conta removida ou senha alterada', now)
+        else:
+            return s
+
+    def sweep(self):
+        with self.lock:
+            now = time.monotonic()
+            for token in list(self.active):
+                self._valid(token, now)
+
+    def watch(self):
+        while True:
+            time.sleep(5)
+            self.sweep()
+            if self.audit:
+                self.audit.maintain()
 
     def login(self, name, secret, address, old):
         now = time.monotonic()
+        actor = name if name == 'fm' or Viewers.valid_name(name) else '(inválida)'
         with self.lock:
             self.failures = {k:v for k,v in self.failures.items() if v[1] > now}
             attempts, end = self.failures.get(address, (0, now+30))
-            if attempts >= 6:
-                return 429, None
             self.failures[address] = (attempts+1, end)
+            if attempts >= 6:
+                if attempts == 6 and self.audit:
+                    self.audit.record(actor, address, 'Login', 'Negado', 'Limite de tentativas por IP')
+                return 429, None
         admin = name == 'fm' and hmac.compare_digest(secret, self.password)
         viewer = None
         if not admin and self.viewers and Viewers.valid_name(name):
             viewer = self.viewers.authenticate(name, secret)
-        if not admin and not viewer:
-            return 401, None
+        self.sweep()
         with self.lock:
+            if not admin and (not viewer or not self.viewers.current(viewer)):
+                if self.audit:
+                    self.audit.record(actor, address, 'Login', 'Falha', 'Credenciais inválidas')
+                return 401, None
             self.failures.pop(address, None)
-            self.active.pop(old, None)
             now = time.monotonic()
-            self.active = {k:v for k,v in self.active.items() if v['until'] > now}
+            self._close(old, 'Encerramento', 'Novo login no navegador', now, address)
             if len(self.active) >= 128:
-                del self.active[min(self.active, key=lambda k:self.active[k]['until'])]
+                oldest = min(self.active, key=lambda k:self.active[k]['until'])
+                self._close(oldest, 'Encerramento', 'Limite de sessões simultâneas', now)
             token = secrets.token_urlsafe(32)
+            ref = secrets.token_hex(8)
             self.active[token] = dict(viewer=viewer, page=secrets.token_urlsafe(18),
-                                      until=now+IDLE_SECONDS)
+                                      actor=name, ip=address, ref=ref, start=now, until=now+IDLE_SECONDS)
+            if self.audit:
+                self.audit.record(name, address, 'Login', 'Sucesso',
+                                  'Administrador' if admin else 'Consulta', ref)
             return 200, token
 
     def get(self, token, renew=False):
         with self.lock:
-            s = self.active.get(token)
-            if not s:
-                return None
             now = time.monotonic()
-            if s['until'] <= now or (s['viewer'] and not self.viewers.current(s['viewer'])):
-                del self.active[token]
-                return None
-            if renew:
+            s = self._valid(token, now)
+            if s and renew:
                 s['until'] = now+IDLE_SECONDS
             return s
 
-    def logout(self, token):
+    def logout(self, token, address=None):
         with self.lock:
-            self.active.pop(token, None)
+            now = time.monotonic()
+            if self._valid(token, now):
+                self._close(token, 'Logout', 'Saída pelo painel', now, address)
 
 
 class Monitor:
@@ -462,6 +518,8 @@ class Monitor:
         self.lock = threading.RLock()
         self.log = []
         self.config = config
+        self.audit = appliance.Audit(config.with_suffix(
+            '.audit.sqlite' if live else '.demo-audit.sqlite')) if config else None
         self.viewers = Viewers(config.with_suffix(".viewers.json")) if config else None
         self.live = live
         self.emit = emit
@@ -1153,10 +1211,57 @@ def telegram(monitor, queue, token, owner, chat=None, controller=None, cfg=None)
                 time.sleep(15)
 
 
+AUDIT_ROUTES = {
+    '/':'Monitor', '/logs':'Logs', '/analiticos':'Dados analíticos', '/login':'Login',
+    '/limits':'Limites', '/receivers':'Receptores', '/viewers':'Usuários',
+    '/telegram':'Telegram', '/telegram/test':'Teste do bot', '/update/check':'Verificação',
+    '/update/install':'Instalação', '/update/rollback':'Reversão', '/api/audit':'Auditoria',
+    '/settings':'Configurações', '/configuracoes':'Configurações', '/atualizacoes':'Atualizações',
+    '/updates':'Atualizações', '/api/audio/1':'Escuta', '/api/audio/2':'Escuta', '/logout':'Logout'
+}
+
+
+def changes_detail(before, after):
+    def value(v):
+        if type(v) is bool:
+            return 'ativo' if v else 'inativo'
+        return str(v).replace('.', ',') if isinstance(v, float) else str(v)
+
+    lines = []
+    for number, (a,b) in enumerate(zip(before, after), 1):
+        fields = [('Emissora','name',''), ('Frequência','mhz',' MHz'), ('Ganho','gain',' dB'),
+                  ('AGC','agc',''), ('Correção','ppm',' ppm'), ('Janela RDS','window',' s')]
+        edits = [f'{label} · {value(a[k])} → {value(b[k])}{suffix}'
+                 for label,k,suffix in fields if a[k] != b[k]]
+        for key in LABELS:
+            for group,what,suffix in [('limits','limite',unit(key)),('delays','tempo','s')]:
+                x,y = a[group][key],b[group][key]
+                if x != y:
+                    edits.append(f'{NAMES[key]} · {what} {x} → {y} {suffix}')
+        if edits:
+            lines.append(f"Canal {number:02} · {b['name']}")
+            lines.extend(edits)
+    return '\n'.join(lines) or 'Salvo sem alterações'
+
+
+def bot_detail(a, b):
+    lines = []
+    for k,label in [('enabled','Alertas'), ('daily_enabled','Relatório diário')]:
+        if a.get(k,False) != b.get(k,False):
+            lines.append(label+(' · desativado → ativo' if b[k] else ' · ativo → desativado'))
+    if a.get('daily_time',DEFAULT_DAILY_TIME) != b['daily_time']:
+        lines.append(f"Horário · {a.get('daily_time',DEFAULT_DAILY_TIME)} → {b['daily_time']}")
+    for k,label in [('owner','Proprietário'), ('chat','Destino'), ('token','Token')]:
+        if a[k] != b[k]:
+            lines.append(label+' alterado')
+    return '\n'.join(lines) or 'Salvo sem alterações'
+
+
 def handler(monitor, password, box=None, display=False):
     can_listen = bool(not display and password and monitor.live)
     viewers = monitor.viewers if password and not display else None
-    sessions = Sessions(password, viewers) if password and not display else None
+    bot_edits = threading.Lock()
+    sessions = Sessions(password, viewers, monitor.audit) if password and not display else None
     panel = (ROOT/'painel.html').read_bytes().replace(b'data-api="off"', b'data-api="on"')
     if display:
         panel = panel.replace(b'data-display="off"', b'data-display="on"')
@@ -1170,6 +1275,13 @@ def handler(monitor, password, box=None, display=False):
         account = templates.partition(b'<template id="account">')[2].partition(b'</template>')[0]
 
     class Panel(BaseHTTPRequestHandler):
+        session_store = sessions
+
+        def record(self, action, detail, result='Sucesso'):
+            if self.session and monitor.audit:
+                monitor.audit.record(self.session['actor'], self.client_address[0], action,
+                                     result, detail, self.session['ref'])
+
         def setup(self):
             self.request.settimeout(8)
             super().setup()
@@ -1179,6 +1291,16 @@ def handler(monitor, password, box=None, display=False):
             pass
 
         def reply(self, code, body, mime='application/json', cookie=None, location=None):
+            route = self.path.partition('?')[0]
+            if (sessions and not self.session and route in AUDIT_ROUTES and
+                    (code in (401,403) or (code == 400 and route == '/login'))):
+                sessions.rejected(self.client_address[0], AUDIT_ROUTES[route])
+            if code >= 400 and self.session and route in AUDIT_ROUTES:
+                action = AUDIT_ROUTES[route]
+                if code == 403:
+                    self.record('Acesso', action+' · Permissão negada ou aba desatualizada', 'Negado')
+                elif self.command == 'POST' or action == 'Escuta':
+                    self.record(action, f'Operação não concluída · HTTP {code}', 'Falha')
             self.send_response(code)
             if cookie:
                 self.send_header('Set-Cookie',cookie)
@@ -1273,6 +1395,7 @@ def handler(monitor, password, box=None, display=False):
             if listener is None:
                 return self.reply(503, b'{}')
             try:
+                self.record('Escuta', f'Início · Canal {index+1:02}')
                 self.request.settimeout(2)
                 self.close_connection = True
                 self.send_response(200)
@@ -1290,6 +1413,7 @@ def handler(monitor, password, box=None, display=False):
                 pass
             finally:
                 audio.unsubscribe(listener)
+                self.record('Escuta', f'Fim · Canal {index+1:02}')
 
         def do_GET(self):
             if sessions and self.path.partition('?')[0] == '/login':
@@ -1302,6 +1426,16 @@ def handler(monitor, password, box=None, display=False):
             if self.viewer and route not in ('/', '/state', '/analiticos', '/logs', '/thermal',
                                              '/api/series', '/api/logs', '/api/audio/1', '/api/audio/2'):
                 return self.reply(403, 'Acesso exclusivo do administrador.'.encode(), 'text/plain')
+            if sessions and not self.viewer and route == '/api/audit' and monitor.audit:
+                try:
+                    params = dict(parse_qsl(query, max_num_fields=8))
+                    data = monitor.audit.read(params, int(time.time()))
+                except (ValueError, OverflowError):
+                    return self.reply(400,b'{}')
+                except sqlite3.Error:
+                    return self.reply(503,b'{}')
+                data['live'] = monitor.live
+                return self.reply(200, json.dumps(data).encode())
             if can_listen and self.path in ('/api/audio/1', '/api/audio/2'):
                 return self.listen(int(route[-1])-1)
             if not display and route in ('/api/series','/api/logs'):
@@ -1321,8 +1455,10 @@ def handler(monitor, password, box=None, display=False):
                     archive.readers.release()
                 return self.reply(200, encoded)
             if self.path == '/' or (not display and self.path in ('/analiticos','/logs')):
+                self.record(AUDIT_ROUTES[route], 'Página aberta')
                 self.page(readonly if self.viewer else panel)
             elif not display and self.path in ('/configuracoes','/atualizacoes'):
+                self.record(AUDIT_ROUTES[route], 'Página aberta')
                 self.page(admin)
             elif not display and self.path == '/settings':
                 state = monitor.state()
@@ -1355,7 +1491,7 @@ def handler(monitor, password, box=None, display=False):
             if not self.allowed():
                 return
             if sessions and self.path == '/logout':
-                sessions.logout(self.sid)
+                sessions.logout(self.sid, self.client_address[0])
                 return self.reply(200,b'{}',cookie=self.cookie(''))
             if sessions and self.path == '/session/activity':
                 if not sessions.get(self.sid, renew=True):
@@ -1370,6 +1506,7 @@ def handler(monitor, password, box=None, display=False):
                     return self.reply(400,b'{}')
                 except OSError:
                     return self.reply(409,b'{}')
+                self.record(AUDIT_ROUTES[self.path], 'Versão atual · '+appliance.VERSION, 'Solicitado')
                 return self.reply(202,b'{}')
             if self.path == '/viewers' and not viewers:
                 return self.reply(403,b'{}')
@@ -1383,16 +1520,28 @@ def handler(monitor, password, box=None, display=False):
                 result = {}
                 if self.path == '/viewers':
                     result['viewers'] = viewers.change(data)
-                elif self.path == '/limits':
-                    monitor.save(data)
-                elif self.path == '/receivers':
-                    result['retuned'] = monitor.receivers(data)
+                    operation = {'create':'Conta criada','remove':'Conta excluída','reset':'Senha redefinida'}
+                    self.record('Usuários', operation[data['action']]+' · '+data['name'])
+                    sessions.sweep()
+                elif self.path in ('/limits','/receivers'):
+                    with monitor.lock:
+                        before = monitor.rows
+                        if self.path == '/limits':
+                            monitor.save(data)
+                        else:
+                            result['retuned'] = monitor.receivers(data)
+                        after = monitor.rows
+                    self.record(AUDIT_ROUTES[self.path], changes_detail(before, after))
                 elif not monitor.bot or not password or not box:
                     return self.reply(403,b'{}')
                 elif self.path == '/telegram':
-                    result = monitor.bot.configure(data)
+                    with bot_edits:
+                        before = monitor.bot.config
+                        result = monitor.bot.configure(data)
+                        self.record('Telegram', bot_detail(before, monitor.bot.config))
                 else:
                     result = monitor.bot.test()
+                    self.record('Teste do bot', 'Mensagem enviada')
             except (ValueError, RecursionError) as exc:
                 error = str(exc) if type(exc) == ValueError and not self.path.startswith('/telegram') else 'Dados inválidos.'
                 if self.path.startswith('/telegram') and type(exc) == ValueError:
@@ -1440,14 +1589,19 @@ def main():
     monitor = Monitor(rows, bot.emit if bot else print, args.live, config, archive)
     monitor.bot = bot
     endpoint = ('127.0.0.1',8091) if box else (str(args.bind),args.port)
-    panel = handler(monitor,'',box,display=True) if box else handler(monitor,password)
+    web = handler(monitor,password,box)
+    panel = handler(monitor,'',box,display=True) if box else web
     with ThreadingHTTPServer(endpoint, panel) as server:
+        if web.session_store:
+            monitor.audit.maintain(startup=True)
+            monitor.audit.record('(sistema)', '', 'Serviço', 'Sucesso', 'Inicialização · v'+appliance.VERSION)
+            threading.Thread(target=web.session_store.watch, daemon=True).start()
         if args.cert:
             ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
             ctx.load_cert_chain(args.cert, args.key)
             if box:
                 threading.Thread(target=box.thermal.watch, daemon=True).start()
-                threading.Thread(target=box.watch, args=(handler(monitor,password,box),ctx), daemon=True).start()
+                threading.Thread(target=box.watch, args=(web,ctx), daemon=True).start()
             else:
                 server.socket = ctx.wrap_socket(server.socket, server_side=True)
         if bot:

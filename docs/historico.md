@@ -32,3 +32,18 @@ A migração preserva os registros antigos. Para cada normalização sem duraç�
 O proprietário pode enviar `/falhas` no privado. A janela é móvel, de 24 horas até o momento da consulta. O relatório inclui as ocorrências encerradas e as ativas. Os horários de início e as durações exibidos são limitados à janela. Cada página traz até cinco ocorrências. Use `/falhas 2`, `/falhas 3` e assim por diante. A consulta é refeita a cada comando.
 
 O gráfico mostra quantidade e duração por parâmetro para cada canal atual. Cada emissora soma os intervalos com pelo menos um alerta, sem sobreposições. O total geral aplica a mesma regra entre as emissoras, incluindo eventuais sintonias anteriores. Se áudio falha por 15 s e o piloto falha por 10 s dentro desses 15 s, o gráfico mostra os dois tempos, e o total registra 15 s. O tempo com alerta inclui falhas locais de recepção e não comprova que o transmissor ficou desligado. Períodos sem monitoramento não permitem afirmar que a recepção esteve normal.
+
+## Auditoria
+
+Em **Logs → Auditoria**, a conta administradora `fm` pode combinar conta, período, ação, resultado e ordem. A consulta inicial mostra as últimas 24 horas em horário de Brasília. Há 50 registros por página e atualização automática a cada 15 segundos. A aba **Eventos de RF** continua disponível para as contas de consulta. A saída HDMI fica fora da auditoria web.
+
+Cada linha identifica data, hora, conta, IP observado pelo servidor, ação, resultado e detalhes. Compare a referência de sessão para distinguir acessos simultâneos da mesma conta. Ela é aleatória e independente da credencial de acesso. O IP pode ser o de um intermediário. Contas compartilhadas só identificam a conta usada.
+
+- **Login** registra entradas, falhas de credenciais e o início do bloqueio temporário por excesso de tentativas. Em caso de falha, o nome é o informado na tentativa e a identidade não foi comprovada.
+- **Logout** indica uso do botão Sair. **Expiração** indica 15 minutos sem interação, mesmo quando a aba foi fechada. O servidor verifica a cada cinco segundos e usa o horário limite da sessão. A duração conta desde o login.
+- **Encerramento** identifica substituição por novo login, revogação por troca de senha ou exclusão da conta, limite de sessões e reinício do serviço. Neste último caso, o horário corresponde à detecção no início seguinte, sem estimar uma duração.
+- **Operação** inclui abertura das páginas, início e fim de escuta, acessos negados e erros nas solicitações administrativas. As consultas automáticas e as renovações de sessão ficam fora do diário. Rejeições sem sessão são agrupadas por IP e operação em janelas de 30 segundos.
+- **Configuração** mostra canal e valores anteriores e novos de sintonia, ganho, AGC, correção, janela de RDS, limites e temporizadores. Registra também conta criada, removida ou com senha redefinida, mudanças no Telegram, horário do relatório e teste de envio. O diário omite senhas, cookies, credenciais e IDs privados do bot.
+- **Atualizações** registra a solicitação de verificar, instalar ou reverter uma versão. Consulte o resultado final em **Atualizações**. A inicialização do serviço registra a versão em execução.
+
+O histórico começa na instalação da v0.4.7. O arquivo local `/var/lib/monitor-rf/local.audit.sqlite` é separado do histórico das emissoras. A limpeza ocorre ao iniciar e a cada minuto de execução, com janela de 90 dias. Em caso de falha de gravação, o serviço emite um aviso e mantém a aquisição. A aba indica perdas detectadas desde a inicialização quando a consulta está disponível. O diário cobre operações pelo painel. Edições diretas via SSH e operações externas ao aplicativo ficam fora do escopo.
