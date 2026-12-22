@@ -1,5 +1,5 @@
 """Perfis de acesso pelo servidor HTTP real, com dados temporários."""
-import base64
+from test_sessions import login
 import http.client
 import json
 from pathlib import Path
@@ -25,6 +25,7 @@ class Access(unittest.TestCase):
         self.app = monitor.Monitor(self.rows, lambda _: None, True, self.config)
         self.box = appliance.Appliance('eth0', 8443)
         self.box.request = Mock()
+        self.tokens = {}
         self.web = self.server()
 
     def server(self, display=False, password='chave-do-administrador'):
@@ -39,7 +40,16 @@ class Access(unittest.TestCase):
         conn = http.client.HTTPConnection(*(addr or self.web), timeout=5)
         self.addCleanup(conn.close)
         auth = self.admin if user is None else user
-        headers = {'Authorization': 'Basic '+base64.b64encode(auth.encode()).decode()}
+        headers = {}
+        if not addr:
+            key = (self.web,auth)
+            if key not in self.tokens:
+                name, _, secret = auth.partition(':')
+                if status == 401:
+                    login(self.web,secret,name,expect=401)
+                else:
+                    self.tokens[key] = login(self.web,secret,name)
+            headers.update(self.tokens.get(key,{}))
         if header:
             headers['X-FM-Panel'] = '1'
         conn.request('GET' if body is None else 'POST', path,
@@ -130,8 +140,10 @@ class Access(unittest.TestCase):
         self.assertNotEqual(data['plantao']['hash'], data['técnica']['hash'])
         self.request('/state', 'técnica:7')
         with patch.object(self.app.viewers, 'derive', return_value='0'*64) as derive:
-            for _ in range(7):
-                self.request('/state', 'plantao:errada', status=401)
+            self.request('/settings')
+            for _ in range(6):
+                login(self.web,'errada','plantao',expect=401)
+            login(self.web,'errada','plantao',expect=429)
             self.assertEqual(derive.call_count, 6)
             self.request('/state', 'técnica:7')
             self.request('/settings')

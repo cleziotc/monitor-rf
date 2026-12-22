@@ -1,5 +1,5 @@
 """Escuta pelo navegador, sem abrir dispositivos de áudio ou receptores."""
-import base64
+from test_sessions import login
 import http.client
 import json
 import threading
@@ -19,7 +19,6 @@ class Audio(unittest.TestCase):
         self.feed = self.c.audio
         self.addCleanup(self.feed.stop)
         self.raw = radio.synthetic()
-        self.headers = {'Authorization': 'Basic '+base64.b64encode(b'fm:test').decode(), 'X-FM-Panel': '1'}
 
     def test_continuity_and_measurements(self):
         expected = radio.inspect(self.raw)
@@ -73,10 +72,13 @@ class Audio(unittest.TestCase):
         threading.Thread(target=server.serve_forever, args=(.02,), daemon=True).start()
         self.addCleanup(server.shutdown)
 
+        self.headers = login(server.server_address,password) if password and not display else {}
+        self.headers['X-FM-Panel']='1'
+        saved = self.headers
         def get(url='/api/audio/1', headers=None):
             conn = http.client.HTTPConnection(*server.server_address, timeout=3)
             self.addCleanup(conn.close)
-            conn.request('GET', url, headers=self.headers if headers is None else headers)
+            conn.request('GET', url, headers=saved if headers is None else headers)
             res = conn.getresponse()
             self.addCleanup(res.close)
             return res
@@ -85,7 +87,7 @@ class Audio(unittest.TestCase):
     def test_access(self):
         request = self.server()
         self.assertEqual(request(headers={}).status, 401)
-        self.assertEqual(request(headers={'Authorization': self.headers['Authorization']}).status, 403)
+        self.assertEqual(request(headers={'Cookie': self.headers['Cookie']}).status, 403)
         self.assertEqual(request('/api/audio/3').status, 404)
         self.assertEqual(request().status, 503)
         self.assertTrue(json.load(request('/state'))['can_listen'])

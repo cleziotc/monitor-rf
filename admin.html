@@ -144,7 +144,7 @@ const date=x=>x?new Date(x).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'
 async function request(url,body){
  const opts={cache:'no-store',signal:AbortSignal.timeout(body?30000:6000)}
  if(body)Object.assign(opts,{method:'POST',headers:{'Content-Type':'application/json','X-FM-Panel':'1'},body:JSON.stringify(body)})
- const res=await fetch(url,opts)
+ const res=await (globalThis.fmFetch||fetch)(url,opts)
  const data=await res.json()
  if(!res.ok)throw Error(data.error||'Pedido recusado. Confira a conexão e a versão instalada.')
  return data
@@ -400,9 +400,228 @@ async function poll(){
  }
  if(id===epoch)timer=setTimeout(poll,delay)
 }
-window.addEventListener('beforeunload',e=>{if(dirtyRF||dirtyBot){e.preventDefault();e.returnValue=''}})
+window.addEventListener('beforeunload',e=>{if(!window.fmLeaving&&(dirtyRF||dirtyBot)){e.preventDefault();e.returnValue=''}})
 $(settings?'configLink':'updatesLink').setAttribute('aria-current','page')
 document.title=(settings?'Configurações':'Atualizações')+' · FM Sentinela'
 $('updates').hidden=settings
 poll()
-</script></body></html>
+</script>
+<template id="login"><!doctype html>
+<html lang="pt-BR"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Entrar · FM Sentinela</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;min-height:100svh;padding:32px;display:grid;place-items:center;background:radial-gradient(ellipse at 23% 32%,#09293277,transparent 52%),radial-gradient(ellipse at 83% 70%,#0e214077,transparent 50%),#070e18;font:15px/1.45 system-ui,-apple-system,sans-serif;color:#edf6ff;color-scheme:dark}
+main{display:grid;grid-template-columns:1fr 1fr;border-radius:24px;overflow:hidden;background:#101c2c;border:1px solid #293b50;width:min(100%,986px);box-shadow:0 28px 80px #02070e80}
+.art{position:relative;isolation:isolate;overflow:hidden;min-height:538px;border-right:1px solid #293d4f;background:#0a2335;padding:40px}
+.land{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
+.brand{display:flex;align-items:center;gap:13px;font-size:26px;line-height:1.2;font-weight:740;letter-spacing:-1px}
+.brand small{display:block;font-size:13px;letter-spacing:.25px;color:#b0c8d8;margin-top:5px;font-weight:500}
+form{padding:60px clamp(34px,5vw,68px);align-self:center;min-width:0}
+h1{font-size:clamp(27px,3vw,33px);line-height:1.2;margin:0 0 8px;letter-spacing:-1.2px}
+p{color:#a7bcd1;margin:0 0 32px}
+label{display:block;font-size:14px;font-weight:620;margin:20px 0 8px}
+.control{display:flex;align-items:center;background:#0a1422;border:1px solid #344a60;border-radius:11px;padding:0 0 0 15px;gap:12px;color:#8ea7bf}
+.control:focus-within{border-color:#62e3bf;box-shadow:0 0 0 3px #60e6bf1c;color:#64e5bf}
+input,button{font:inherit;border:0;background:none;color:inherit}
+input{min-width:0;flex:1;padding:14px 0;outline:0;color:#f2f7ff;font-size:16px}
+input::placeholder{color:#8096ae;font-size:14px}
+#username{padding-right:12px}
+button{cursor:pointer;display:flex;align-items:center;justify-content:center;border-radius:10px}
+button:focus-visible{outline:3px solid #9bd7ff;outline-offset:3px}
+#eye{width:46px;height:48px}#eye:hover{color:white}#eye[aria-pressed=false] line{display:none}
+#enter{height:51px;font-size:16px;gap:11px;background:#62e5bd;color:#09272a;width:100%;font-weight:720;box-shadow:0 6px 20px #0bd3ad12}
+#enter:hover{background:#82f1d1}#enter:disabled{opacity:.65;cursor:progress}
+#message{color:#ffadb3;font-size:13px;min-height:30px;padding:5px 0}#message.info{color:#92d9ff}
+.idle{display:flex;align-items:center;gap:7px;justify-content:center;font-size:12px;color:#a1b6cc;margin:22px 0 0}
+svg{flex:none}
+@media(max-width:760px){
+ body{padding:18px}main{grid-template-columns:1fr;max-width:450px;border-radius:20px}
+ .art{min-height:0;height:150px;border-right:0;border-bottom:1px solid #2b475a;padding:24px}
+ .land{height:310px;width:100%;inset:-38px 0 auto auto;transform:translateX(26%);mask-image:linear-gradient(90deg,transparent,#000 40%)}
+ .brand{font-size:21px;gap:10px}.brand small{font-size:11px}.brand svg{width:38px}
+ form{padding:30px 26px}p{font-size:14px;margin-bottom:24px}.idle{font-size:11px;margin-top:18px}
+}
+@media(max-width:400px){.art{padding:18px}.brand{font-size:19px}.brand small{font-size:10px}form{padding:26px 20px}body{padding:12px}}
+@media(max-height:685px) and (max-width:760px){.art{height:94px}.land{top:-50px}form{padding-block:22px}label{margin-top:14px}}
+</style></head>
+<body><main>
+<div class="art">
+ <div class="brand">
+  <svg width="48" height="48" viewBox="0 0 40 40" fill="none" aria-hidden="true"><rect x="1" y="1" width="38" height="38" fill="#103637" stroke="#27635a" rx="11"/><path d="M9 18v4m5.5-9v14M20 8v24m5.5-18v12M31 17v6" stroke="#65f1c7" stroke-width="2.8" stroke-linecap="round"/></svg>
+  <div>FM Sentinela<small>Monitoramento de rádio FM</small></div>
+ </div>
+ <svg class="land" viewBox="0 0 500 560" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <defs>
+   <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#0d1f33"/><stop offset=".36" stop-color="#113451"/><stop offset=".68" stop-color="#1e8c96"/><stop offset=".88" stop-color="#123454"/></linearGradient>
+   <radialGradient id="halo"><stop stop-color="#39ffda" stop-opacity=".33"/><stop offset="1" stop-color="#11b5bd" stop-opacity="0"/></radialGradient>
+   <radialGradient id="beacon"><stop stop-color="#dffff6"/><stop offset=".2" stop-color="#65fbd8" stop-opacity=".85"/><stop offset="1" stop-color="#20f7c4" stop-opacity="0"/></radialGradient>
+   <linearGradient id="waves" x2="0" y2="1"><stop stop-color="#7efade" stop-opacity=".02"/><stop offset=".5" stop-color="#70fbdf"/><stop offset="1" stop-color="#7efade" stop-opacity=".01"/></linearGradient>
+   <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="12" cy="12" r=".9" fill="#ade8ff" opacity=".21"/></pattern>
+   <pattern id="scale" width="40" height="20" patternUnits="userSpaceOnUse" x="50"><path d="M0 19V5m8 14v-7m8 7v-7m8 7v-7m8 7v-7" stroke="#7facc3"/></pattern>
+   <path id="hill" d="M0 447L44 435 85 440 126 422 149 421 189 402 204 399 222 388 241 384 258 385 289 395 303 404 322 402 367 422 406 430 438 442 462 445 500 438V560H0Z"/>
+  </defs>
+  <rect width="500" height="560" fill="url(#sky)"/><circle cx="250" cy="265" r="235" fill="url(#halo)"/>
+  <rect y="100" width="500" height="315" fill="url(#dots)"/>
+  <g transform="translate(250 229)" stroke="url(#waves)" stroke-width="1.4" fill="none">
+   <circle r="33"/><circle r="60" opacity=".9"/><circle r="89" opacity=".65"/><circle r="121" opacity=".55"/>
+   <circle r="156" opacity=".35"/><circle r="194" opacity=".26"/><circle r="236" opacity=".16"/>
+   <path d="M-24 -22a33 33 0 0 0 0 44m48 0a33 33 0 0 0 0 -44M-43 -42a60 60 0 0 0 0 84m86 0a60 60 0 0 0 0 -84" stroke="#9cffe6" stroke-width="3.2" stroke-linecap="round"/>
+  </g>
+  <path fill="#19556e" d="M0 317l43 25 12 -3 51 23 64 -34 18 4 39 -22 53 28 36 7 34 -20 16 4 48 -28 21 13 21 -1 44 14V560H0Z"/>
+  <path fill="#133e59" d="M0 293l25 9 47 44 19 2 62 36 33 -15 43 11 70 -29 56 20 43 -33 23 8 40 -13 39 -27V560H0Z"/>
+  <path fill="#112d47" d="M0 354l51 -12 17 9 50 16 48 32 59 -15 92 21 39 -25 28 3 44 -22 29 2 43 -12V560H0Z"/>
+  <g stroke="#83c7d1" fill="none" stroke-width="1.3">
+   <path opacity=".43" d="M250 271L144 431m106 -160 106 160M250 318l-64 101m64 -101 64 101"/>
+   <path stroke="#b6fff1" stroke-width="2.6" d="M250 229v29l-19 131m19 -131 19 131"/>
+   <path d="M245 294h10l-13 19h16l-19 21h22l-25 24h28l-33 29h38l-33 -29m28 0-25 -24m22 0-19 -21m16 0-13 -19M250 258v129"/>
+   <path stroke="#ddfffa" stroke-width="3" d="M240 288h20m-22 42h24"/>
+  </g>
+  <g fill="#76f9d7"><circle cx="250" cy="288" r="3"/><circle cx="250" cy="330" r="3"/></g>
+  <circle cx="250" cy="229" r="30" fill="url(#beacon)"/><circle cx="250" cy="229" r="6.5" fill="#ebfffa"/>
+  <use href="#hill" fill="#0b1d31" stroke="#28747a"/>
+  <path fill="#0a192a" d="M0 420l48 3 67 27 47 -1 55 -10 72 8 35 -5 73 12 41 -18 62 -25V560H0Z"/>
+  <rect x="50" width="400" y="480" height="20" fill="url(#scale)"/>
+  <path d="M50 500h400" stroke="#547690"/><path stroke="#54e8c3" stroke-width="2" d="M250 469v40"/>
+  <path fill="#54e8c3" d="M244 467h12l-6 7z"/>
+  <g fill="#9bbace" font-family="monospace" font-size="11" text-anchor="middle"><text x="50" y="521">88</text><text x="130" y="521">92</text><text x="210" y="521">96</text><text x="290" y="521">100</text><text x="370" y="521">104</text><text x="450" y="521">108</text></g>
+ </svg>
+</div>
+<form id="signin" method="post" action="/login">
+ <h1>Acesso ao painel</h1><p>Entre com seu usuário e senha.</p>
+ <label for="username">Usuário</label>
+ <div class="control"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="7.5" r="4"/><path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2"/></svg>
+  <input id="username" name="username" placeholder="Seu usuário" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+ </div>
+ <label for="password">Senha</label>
+ <div class="control"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3"/></svg>
+  <input id="password" name="password" type="password" placeholder="Sua senha" required autocomplete="current-password">
+  <button type="button" id="eye" aria-label="Mostrar senha" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 12Q12 -4 22 12Q12 28 2 12Z"/><circle cx="12" cy="12" r="3.3"/><line x1="3" y1="3" x2="21" y2="21"/></svg></button>
+ </div>
+ <div id="message" role="status"></div>
+ <button id="enter" type="submit"><span>Entrar</span><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6 -6 6 6-6 6"/></svg></button>
+ <p class="idle"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg>Sessão encerrada após 15 min de inatividade</p>
+</form>
+</main>
+<script type="text/javascript">
+const el=id=>document.getElementById(id)
+const secret=el('password'),eye=el('eye'),note=el('message'),enter=el('enter')
+function reveal(show){
+ secret.type=show?'text':'password'
+ eye.setAttribute('aria-pressed',String(show))
+ eye.setAttribute('aria-label',show?'Ocultar senha':'Mostrar senha')
+}
+eye.onclick=()=>reveal(secret.type==='password')
+if(location.search==='?expirada'){note.className='info';note.textContent='Sessão expirada. Entre novamente.'}
+el('signin').onsubmit=async e=>{
+ e.preventDefault()
+ if(enter.disabled)return
+ enter.disabled=true
+ enter.firstElementChild.textContent='Entrando…'
+ reveal(false)
+ note.className='';note.textContent=''
+ try{
+  const res=await fetch('/login',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json','X-FM-Panel':'1'},
+   body:JSON.stringify({name:el('username').value.trim(),password:secret.value}),signal:AbortSignal.timeout(12000)})
+  if(res.ok){secret.value='';location.replace('/');return}
+  note.textContent=res.status===429?'Aguarde 30 segundos e tente novamente.':'Usuário ou senha incorretos.'
+  secret.value='';secret.focus()
+ }catch{note.textContent='Sem conexão com o equipamento. Tente novamente.'}
+ enter.disabled=false;enter.firstElementChild.textContent='Entrar'
+}
+window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
+</script>
+</body></html></template>
+<template id="account">
+<style>
+#account{display:flex;gap:12px;align-items:center;font-size:13px;min-width:0}
+#account .identity{display:flex;gap:7px;align-items:center;color:#c1d2e2;font-weight:600;min-width:0}
+#account .identity span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:14ch}
+#account button{display:flex;align-items:center;justify-content:center;gap:7px;color:#eff8ff;background:#132236;border:1px solid #31455a;border-radius:9px;padding:9px 13px}
+#account button:hover{color:#6ce9c6;border-color:#6ce9c6}
+#account svg{flex:none}
+.mast .network{margin-left:auto}
+#idleNote{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);width:max-content;max-width:94vw;z-index:20;background:#182c40;color:#f1f7ff;box-shadow:0 7px 26px #0006;border:1px solid #55738a;border-radius:12px;padding:12px 18px;font-size:14px}
+#idleNote button{margin-left:10px;color:#65e8c4;padding:6px 10px}
+@media(max-width:995px){.mast .network #lan{display:none}}
+@media(max-width:730px){.mast .network{order:3;flex-basis:100%;margin:0}.mast{flex-wrap:wrap}.mast .network #lan{display:inline}.mast .network #lan[hidden]{display:none}#account{margin-left:auto}.mast .network #mode{margin-left:auto}}
+@media(max-width:530px){.mast .network #lan{font-size:11px}.mast .network #mode{font-size:10px}#account .identity span{max-width:9ch}#account{gap:7px}#account button{padding:8px 10px}}
+@media(max-width:386px){#account .identity,.mast .network #lan{display:none}.mast .network #mode{margin-left:0}}
+</style>
+<div id="account" data-page="@PAGE@" data-remaining="@IDLE@">
+ <div class="identity"><svg width="16" height="16" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="7.5" r="4"/><path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2"/></svg><span title="@USER@">@USER@</span></div>
+ <button id="logout" type="button" title="Sair da conta @USER@"><svg width="17" height="17" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5m-1-8h12m-5-5 5 5-5 5"/></svg>Sair</button>
+</div>
+<div id="idleNote" hidden role="status"><span id="idleText">Sua sessão expira em menos de um minuto.</span><button id="continue" type="button">Continuar</button></div>
+<script id="session">
+(()=>{
+ const account=document.getElementById('account'),page=account.dataset.page
+ const notice=document.getElementById('idleNote'),logout=document.getElementById('logout')
+ let deadline=Date.now()+Number(account.dataset.remaining),leaving=false,sending=false,last=0,trailing
+ const headers={'X-FM-Panel':'1','X-FM-Session':page}
+ function leave(expired){
+  if(leaving)return
+  leaving=true
+  window.fmLeaving=true
+  document.body.hidden=true
+  if(typeof window.stopListening==='function')window.stopListening()
+  location.replace(expired?'/login?expirada':'/login')
+ }
+ function check(){
+  if(leaving||sending)return
+  const remaining=deadline-Date.now()
+  if(remaining<=0)return leave(true)
+  notice.hidden=remaining>60000
+ }
+ window.fmFetch=async (url,options={})=>{
+  const res=await fetch(url,{...options,headers:{...options.headers,'X-FM-Session':page}})
+  if(res.status===401||res.status===403){if(!sending)leave(true);throw Error('Sessão encerrada.')}
+  const ms=res.headers.get('X-FM-Remaining')
+  if(ms!==null)deadline=Date.now()+Number(ms)
+  return res
+ }
+ async function renew(){
+  if(sending||leaving)return
+  last=Date.now()
+  try{
+   await window.fmFetch('/session/activity',{method:'POST',headers,signal:AbortSignal.timeout(4000)})
+   check()
+  }catch{check()}
+ }
+ function activity(e){
+  if(!e.isTrusted||document.hidden||leaving||sending||logout.contains(e.target)||notice.contains(e.target))return
+  clearTimeout(trailing)
+  if(Date.now()-last>=10000||deadline-Date.now()<60000)renew()
+  else trailing=setTimeout(renew,Math.min(1000,10000-Date.now()+last))
+ }
+ for(const type of ['pointerdown','keydown','wheel','touchstart','click']){
+  document.addEventListener(type,activity,{passive:true})
+ }
+ document.getElementById('continue').onclick=renew
+ logout.onclick=async()=>{
+  clearTimeout(trailing)
+  if(sending||leaving)return
+  sending=true
+  logout.disabled=true
+  try{
+   const res=await fetch('/logout',{method:'POST',headers,signal:AbortSignal.timeout(5000)})
+   if(!res.ok&&res.status!==401&&res.status!==403)throw Error()
+   try{localStorage.setItem('fm-exit',page)}catch{}
+   leave(false)
+  }catch{
+   sending=false
+   logout.disabled=false
+   alert('Não foi possível confirmar a saída. Confira a conexão e tente novamente.')
+  }
+ }
+ window.addEventListener('storage',e=>{if(e.key==='fm-exit'&&e.newValue===page)leave(false)})
+ window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
+ window.addEventListener('pagehide',()=>{document.body.hidden=true})
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()})
+ setInterval(check,1000)
+ check()
+})()
+</script>
+</template>
+</body></html>

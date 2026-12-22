@@ -1,7 +1,7 @@
 # Monitor RF • FM Sentinela
 
 **Monitor autônomo de recepção FM**
-Versão **0.4.5** · BTV B13 · Linux ARM64 · dois receptores dedicados · Ethernet · HDMI
+Versão **0.4.6** · BTV B13 · Linux ARM64 · dois receptores dedicados · Ethernet · HDMI
 
 O objetivo é responder a duas perguntas de operação. O sinal de cada emissora chega ao ponto de escuta? Há áudio mesmo quando a portadora continua presente? O equipamento acompanha simultaneamente as duas frequências pelo ar, registra alterações de estado e envia alertas e recuperações pelo Telegram. O painel também funciona sem internet.
 
@@ -23,6 +23,7 @@ O [GitHub Releases](https://github.com/cleziotc/monitor-rf/releases) distribui a
 O cabeçalho exibe **Ethernet OK - RF OK** quando o painel de rede está disponível e os dois canais têm leituras de RF normais. O indicador diferencia a espera pela primeira leitura, o sinal abaixo do limite, o alarme de RF e a falha de recepção. Áudio, piloto e RDS continuam com indicadores independentes por canal.
 
 - **HDMI** — o Linux dedicado inicia direto no painel, em tela cheia e apenas para leitura. O cabeçalho informa a URL com o IPv4 obtido pela Ethernet. Se faltar cabo ou DHCP, a tela informa que aguarda um endereço. A aquisição e o painel local usam processos independentes do acesso pela LAN.
+- **[Login e sessão](docs/instalacao.md#login-e-sessão)** — entre com a conta habitual e use **Sair** ao terminar. Após 15 minutos sem interação, o navegador volta ao login. As leituras automáticas e a escuta passiva não prorrogam a sessão.
 - **Painel na rede** — abra o endereço HTTPS exibido na TV pelo celular ou computador. Cada medidor possui um controle deslizante de nível mínimo e um tempo de disparo de 1 a 300 segundos. Os ajustes são independentes por emissora e sobrevivem a reinicializações.
 - **Escuta ao vivo** — no navegador, toque em ▶ ao lado do nome da emissora para ouvir o sinal recebido pela antena. Ajuste o volume de cada canal na aba. Toque em ■ para parar ou em ▶ na outra emissora para trocar. A escuta usa a captura existente, sem alterar ganho, sintonia, medições ou limites. O HDMI continua sem reprodução e sem controles.
 - **[Dados analíticos](docs/historico.md)** — gráficos de áudio, RF, piloto e RDS, diagnósticos por emissora e temperatura do sistema. Consulte até 90 dias e exporte o período em CSV. A TV mantém temperatura e pico de 24 horas.
@@ -91,4 +92,4 @@ O repositório contém o software e os serviços para Linux. Não é uma imagem 
 | [admin.html](admin.html) | Configurações dos receptores, Telegram e atualizações na LAN |
 | [deploy](deploy) | Serviços systemd e tela exclusiva |
 | [scripts](scripts) | Instalação, atualização, empacotamento e publicação |
-| [Notas da versão](docs/releases/v0.4.5.md) | Alterações e escopo da validação |
+| [Notas da versão](docs/releases/v0.4.6.md) | Alterações e escopo da validação |

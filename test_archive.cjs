@@ -151,7 +151,7 @@ function verifyChrome(){
   for(const [page,size,viewer=false] of [['/','1366,900'],['/','390,850'],['/','390,850',true],['/','1366,900',true],['/analiticos','390,850',true],['/logs','1280,720',true]]){
    const file=path.join(dir,'page.html')
    const mock=`<script>
-    window.fetch=async url=>({ok:true,json:async()=>{
+    window.fetch=async url=>({ok:true,headers:{get:()=>null},json:async()=>{
      const stations=[[1,1,'Classic Pan',88.3],[2,2,'Jovem Pan',91.1]]
      const rows=${fs.readFileSync('presets.json','utf8')}
      const incidents=['active','recent','resolved'].map((state,i)=>({key:['audio','rf','pilot'][i],state,label:'Falha',since:'10:10:10',seconds:10}))
@@ -168,10 +168,14 @@ function verifyChrome(){
        q('canvas')===8&&document.querySelector('canvas').width>100&&q('#station option')===2
      const restricted=['#configLink','#updatesLink','.savebar'].every(sel=>getComputedStyle(document.querySelector(sel)).display==='none')
      const accessOk=restricted===${viewer}&&(route!=='/'||q('.range')===(${viewer}?0:8))
-     document.body.dataset.result=String(ok&&accessOk&&!document.body.dataset.problem&&document.documentElement.scrollWidth<=innerWidth+1)
+     const logout=document.querySelector('#logout')
+     const withSession=logout.offsetWidth>0&&logout.getBoundingClientRect().right<=innerWidth&&document.getElementById('idleNote').hidden
+     document.body.dataset.result=String(ok&&withSession&&accessOk&&!document.body.dataset.problem&&document.documentElement.scrollWidth<=innerWidth+1)
     },300)
    </script>`
-   const doc=html.replace('data-api="off"',viewer?'data-api="on" data-viewer="on"':'data-api="on"').replaceAll('location.pathname',JSON.stringify(page))
+   const session=fs.readFileSync('admin.html','utf8').split('<template id="account">')[1].split('</template>')[0]
+    .replaceAll('@USER@',viewer?'plantao':'fm').replace('@PAGE@','demo').replace('@IDLE@','900000')
+   const doc=html.replace('</header>',()=>session+'</header>').replace('data-api="off"',viewer?'data-api="on" data-viewer="on"':'data-api="on"').replaceAll('location.pathname',JSON.stringify(page))
    fs.writeFileSync(file,doc.replace('<script>',()=>mock+'<script>'))
    const out=execFileSync(chrome,['--headless','--disable-gpu','--no-first-run','--user-data-dir='+dir+'/profile',
       '--window-size='+size,'--virtual-time-budget=750','--dump-dom','file://'+file],{encoding:'utf8',timeout:30000,stdio:['ignore','pipe','pipe']})

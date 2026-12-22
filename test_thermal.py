@@ -1,4 +1,4 @@
-import base64
+from test_sessions import login
 from contextlib import closing
 import http.client
 import json
@@ -93,7 +93,7 @@ class Thermal(unittest.TestCase):
                 try:
                     def get(path, auth=True):
                         with closing(http.client.HTTPConnection(*server.server_address, timeout=3)) as c:
-                            h = {'Authorization':'Basic '+base64.b64encode(b'fm:demo').decode()}
+                            h = {} if display else login(server.server_address,'demo')
                             c.request('GET',path,headers=h if auth else {})
                             r=c.getresponse()
                             return r.status,json.loads(r.read())

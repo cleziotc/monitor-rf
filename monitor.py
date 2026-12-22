@@ -1,6 +1,6 @@
 """FM Sentinela • dois canais simultâneos • Ethernet."""
 import argparse
-import base64
+from http.cookies import SimpleCookie, CookieError
 import copy
 from collections import deque
 import contextlib
@@ -319,9 +319,6 @@ class Viewers:
         self.path = path
         self.lock = threading.Lock()
         self.work = threading.BoundedSemaphore(2)
-        self.key = secrets.token_bytes(32)
-        self.cache = {}
-        self.failures = {}
         self.users = {}
         self.available = True
         try:
@@ -383,7 +380,6 @@ class Viewers:
                 updated[name] = row
             write_json(self.path, updated)
             self.users = updated
-            self.cache.pop(name, None)
             return sorted(updated, key=str.casefold)
 
     def current(self, session):
@@ -391,48 +387,73 @@ class Viewers:
         with self.lock:
             return self.users.get(name) is row
 
-    def authenticate(self, header, address):
-        if not header.startswith('Basic '):
-            return None
-        try:
-            raw = base64.b64decode(header[6:], validate=True)
-            user, _, secret = raw.partition(b':')
-            name = user.decode()
-        except ValueError:
-            return None
-        if not secret or not self.valid_name(name):
-            return None
-        # O painel consulta o estado a cada 500 ms. Reutilizar somente acertos
-        # na memória deste processo, sem reter a senha ou o cabeçalho Basic.
-        token = hmac.digest(self.key, raw, 'sha256')
+    def authenticate(self, name, secret):
         with self.lock:
             row = self.users.get(name)
-            if not row:
-                return None
-            if hmac.compare_digest(token, self.cache.get(name, b'')):
-                return name, row
-            now = time.monotonic()
-            attempts, end = self.failures.get(address, (0, 0))
-            if attempts >= 6 and now < end:
-                return None
-            if not self.work.acquire(blocking=False):
-                return None
-        try:
-            good = hmac.compare_digest(self.derive(secret, row['salt']), row['hash'])
-        finally:
-            self.work.release()
-        with self.lock:
-            if self.users.get(name) is not row:
-                return None
-            if good:
-                self.cache[name] = token
-                self.failures.pop(address, None)
-                return name, row
-            now = time.monotonic()
-            self.failures = {ip:v for ip,v in self.failures.items() if v[1] > now}
-            attempts, end = self.failures.get(address, (0, now+30))
-            self.failures[address] = attempts+1, end
+        if row is None:
             return None
+        with self.work:
+            good = hmac.compare_digest(self.derive(secret, row['salt']), row['hash'])
+        if good and self.current((name, row)):
+            return name, row
+        return None
+
+
+IDLE_SECONDS = 15 * 60
+WEB_PAGES = ('/', '/analiticos', '/logs', '/configuracoes', '/atualizacoes')
+
+
+class Sessions:
+    """Só a interação humana renova o prazo. As leituras e o áudio não o alteram."""
+    def __init__(self, password, viewers):
+        self.password = password.encode()
+        self.viewers = viewers
+        self.lock = threading.Lock()
+        self.active = {}
+        self.failures = {}
+
+    def login(self, name, secret, address, old):
+        now = time.monotonic()
+        with self.lock:
+            self.failures = {k:v for k,v in self.failures.items() if v[1] > now}
+            attempts, end = self.failures.get(address, (0, now+30))
+            if attempts >= 6:
+                return 429, None
+            self.failures[address] = (attempts+1, end)
+        admin = name == 'fm' and hmac.compare_digest(secret, self.password)
+        viewer = None
+        if not admin and self.viewers and Viewers.valid_name(name):
+            viewer = self.viewers.authenticate(name, secret)
+        if not admin and not viewer:
+            return 401, None
+        with self.lock:
+            self.failures.pop(address, None)
+            self.active.pop(old, None)
+            now = time.monotonic()
+            self.active = {k:v for k,v in self.active.items() if v['until'] > now}
+            if len(self.active) >= 128:
+                del self.active[min(self.active, key=lambda k:self.active[k]['until'])]
+            token = secrets.token_urlsafe(32)
+            self.active[token] = dict(viewer=viewer, page=secrets.token_urlsafe(18),
+                                      until=now+IDLE_SECONDS)
+            return 200, token
+
+    def get(self, token, renew=False):
+        with self.lock:
+            s = self.active.get(token)
+            if not s:
+                return None
+            now = time.monotonic()
+            if s['until'] <= now or (s['viewer'] and not self.viewers.current(s['viewer'])):
+                del self.active[token]
+                return None
+            if renew:
+                s['until'] = now+IDLE_SECONDS
+            return s
+
+    def logout(self, token):
+        with self.lock:
+            self.active.pop(token, None)
 
 
 class Monitor:
@@ -1135,14 +1156,18 @@ def telegram(monitor, queue, token, owner, chat=None, controller=None, cfg=None)
 def handler(monitor, password, box=None, display=False):
     can_listen = bool(not display and password and monitor.live)
     viewers = monitor.viewers if password and not display else None
-    auth = 'Basic ' + base64.b64encode(('fm:'+password).encode()).decode()
-    html = (ROOT/'painel.html').read_bytes().replace(b'data-api="off"', b'data-api="on"')
-
+    sessions = Sessions(password, viewers) if password and not display else None
+    panel = (ROOT/'painel.html').read_bytes().replace(b'data-api="off"', b'data-api="on"')
     if display:
-        html = html.replace(b'data-display="off"', b'data-display="on"')
-
-    readonly = html.replace(b'data-display="off"', b'data-display="off" data-viewer="on"')
-    admin = (ROOT/'admin.html').read_bytes() if not display else None
+        panel = panel.replace(b'data-display="off"', b'data-display="on"')
+    readonly = panel.replace(b'data-display="off"', b'data-display="off" data-viewer="on"')
+    if not display:
+        # As páginas compartilham o pacote aceito pelo atualizador instalado.
+        source = (ROOT/'admin.html').read_bytes()
+        admin, _, templates = source.partition(b'<template id="login">')
+        admin += b'</body></html>'
+        login = templates.partition(b'</template>')[0]
+        account = templates.partition(b'<template id="account">')[2].partition(b'</template>')[0]
 
     class Panel(BaseHTTPRequestHandler):
         def setup(self):
@@ -1153,10 +1178,14 @@ def handler(monitor, password, box=None, display=False):
         def log_message(self, *args):
             pass
 
-        def reply(self, code, body, mime='application/json'):
+        def reply(self, code, body, mime='application/json', cookie=None, location=None):
             self.send_response(code)
-            if code == 401:
-                self.send_header('WWW-Authenticate','Basic realm="FM Sentinela", charset="UTF-8"')
+            if cookie:
+                self.send_header('Set-Cookie',cookie)
+            if location:
+                self.send_header('Location',location)
+            if self.session:
+                self.send_header('X-FM-Remaining',str(self.remaining()))
             self.send_header('Content-Type', mime+'; charset=utf-8')
             self.send_header('Content-Length', str(len(body)))
             self.send_header('X-Frame-Options', 'DENY')
@@ -1167,17 +1196,72 @@ def handler(monitor, password, box=None, display=False):
             self.end_headers()
             self.wfile.write(body)
 
+        session = None
+
+        def cookie_name(self):
+            return '__Host-fm' if isinstance(self.request, ssl.SSLSocket) else 'fm_session'
+
+        def cookie(self, token):
+            value = f'{self.cookie_name()}={token}; Path=/; HttpOnly; SameSite=Strict'
+            if isinstance(self.request, ssl.SSLSocket):
+                value += '; Secure'
+            return value if token else value+'; Max-Age=0'
+
+        def token(self):
+            try:
+                item = SimpleCookie(self.headers.get('Cookie','')).get(self.cookie_name())
+                return item.value if item else ''
+            except CookieError:
+                return ''
+
+        def login(self):
+            try:
+                size = int(self.headers.get('Content-Length',0))
+                if not 0 < size <= 8192:
+                    raise ValueError()
+                data = json.loads(self.rfile.read(size))
+                if (not isinstance(data, dict) or set(data) != {'name','password'}
+                        or not isinstance(data['name'], str) or not isinstance(data['password'], str)):
+                    raise ValueError()
+                secret = data['password'].encode()
+            except (ValueError, RecursionError):
+                return self.reply(400,b'{}')
+            status, token = sessions.login(data['name'],secret,self.client_address[0],self.token())
+            if token:
+                return self.reply(200,b'{}',cookie=self.cookie(token))
+            self.reply(status,b'{}')
+
         def allowed(self):
             self.viewer = None
-            header = self.headers.get('Authorization','')
-            if not password or hmac.compare_digest(header.encode(), auth.encode()):
+            if not sessions:
                 return True
-            if viewers:
-                self.viewer = viewers.authenticate(header, self.client_address[0])
-            if not self.viewer:
-                self.reply(401,b'{}')
+            self.sid = self.token()
+            self.session = sessions.get(self.sid)
+            if not self.session:
+                if self.command == 'GET' and self.path.partition('?')[0] in WEB_PAGES:
+                    self.reply(303,b'',location='/login')
+                else:
+                    self.reply(401,b'{}')
                 return False
+            # Impede que uma aba antiga envie alterações com a conta de outra sessão.
+            page = self.headers.get('X-FM-Session')
+            if page != self.session['page'] and (page is not None or self.command == 'POST'):
+                self.reply(403,b'{}')
+                return False
+            self.viewer = self.session['viewer']
             return True
+
+        def page(self, body):
+            if self.session:
+                name = self.viewer[0] if self.viewer else 'fm'
+                controls = account.replace(b'@USER@', html.escape(name).encode())
+                controls = controls.replace(b'@PAGE@', self.session['page'].encode())
+                controls = controls.replace(b'@IDLE@', str(self.remaining()).encode())
+                body = body.replace(b'</header>',controls+b'</header>',1)
+            self.reply(200,body,'text/html')
+
+        def remaining(self):
+            return max(0, int((self.session['until']-time.monotonic())*1000))
 
         def listen(self, index):
             if self.headers.get('X-FM-Panel') != '1':
@@ -1199,7 +1283,7 @@ def handler(monitor, password, box=None, display=False):
                 self.send_header('Connection', 'close')
                 self.end_headers()
                 while (packet := listener.get(timeout=3)) is not None:
-                    if self.viewer and not viewers.current(self.viewer):
+                    if sessions and not sessions.get(self.sid):
                         break
                     self.wfile.write(packet)
             except (OSError, queue.Empty):
@@ -1208,6 +1292,10 @@ def handler(monitor, password, box=None, display=False):
                 audio.unsubscribe(listener)
 
         def do_GET(self):
+            if sessions and self.path.partition('?')[0] == '/login':
+                if sessions.get(self.token()):
+                    return self.reply(303,b'',location='/')
+                return self.reply(200,login,'text/html')
             if not self.allowed():
                 return
             route, _, query = self.path.partition('?')
@@ -1233,9 +1321,9 @@ def handler(monitor, password, box=None, display=False):
                     archive.readers.release()
                 return self.reply(200, encoded)
             if self.path == '/' or (not display and self.path in ('/analiticos','/logs')):
-                self.reply(200, readonly if self.viewer else html, 'text/html')
+                self.page(readonly if self.viewer else panel)
             elif not display and self.path in ('/configuracoes','/atualizacoes'):
-                self.reply(200, admin, 'text/html')
+                self.page(admin)
             elif not display and self.path == '/settings':
                 state = monitor.state()
                 data = dict(rows=state['rows'], gains=radio.GAINS, windows=radio.WINDOWS,
@@ -1260,9 +1348,20 @@ def handler(monitor, password, box=None, display=False):
                 self.reply(404,b'{}')
 
         def do_POST(self):
+            if display or self.headers.get('X-FM-Panel') != '1':
+                return self.reply(403,b'{}')
+            if sessions and self.path == '/login':
+                return self.login()
             if not self.allowed():
                 return
-            if display or self.viewer or self.headers.get('X-FM-Panel') != '1':
+            if sessions and self.path == '/logout':
+                sessions.logout(self.sid)
+                return self.reply(200,b'{}',cookie=self.cookie(''))
+            if sessions and self.path == '/session/activity':
+                if not sessions.get(self.sid, renew=True):
+                    return self.reply(401,b'{}')
+                return self.reply(200,b'{}')
+            if self.viewer:
                 return self.reply(403,b'{}')
             if box and self.path.startswith('/update/'):
                 try:

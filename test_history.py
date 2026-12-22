@@ -1,5 +1,5 @@
 """Regressão de persistência, privacidade e retenção do histórico local."""
-import base64
+from test_sessions import login
 import http.client
 import json
 import sqlite3
@@ -114,18 +114,19 @@ class HistoryTest(unittest.TestCase):
         self.feed(self.a)
         self.save()
         for local in (False,True):
-            panel=monitor.handler(self.m,'test',display=local)
+            panel=monitor.handler(self.m,'' if local else 'test',display=local)
             with monitor.ThreadingHTTPServer(('127.0.0.1',0),panel) as server:
                 threading.Thread(target=server.serve_forever,daemon=True).start()
                 try:
+                    headers = {} if local else login(server.server_address,'test')
                     def status(url,auth=True):
                         with closing(http.client.HTTPConnection(*server.server_address,timeout=3)) as c:
-                            c.request('GET',url,headers={'Authorization':'Basic '+base64.b64encode(b'fm:test').decode()} if auth else {})
+                            c.request('GET',url,headers=headers if auth else {})
                             response=c.getresponse()
                             response.read()
                             return response.status
                     for url in ('/analiticos','/logs','/api/series?hours=2160','/api/logs'):
-                        self.assertEqual(status(url,False),401)
+                        self.assertEqual(status(url,False),404 if local else 401 if url.startswith('/api/') else 303)
                         self.assertEqual(status(url),404 if local else 200)
                     self.assertEqual(status('/api/series?hours=-2'),404 if local else 400)
                 finally:

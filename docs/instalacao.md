@@ -122,11 +122,21 @@ Cada aba reproduz uma emissora por vez. O áudio mono é filtrado com deênfase 
 
 Após instalar, ouça cada canal, ajuste os volumes e alterne entre os dois. Confira que os horários das leituras de ambos continuam avançando e que a TV permanece sem som e sem botões. Para medir o atraso na instalação, compare o áudio com um rádio FM ao lado do equipamento.
 
+## Login e sessão
+
+Abra o endereço HTTPS do equipamento. Na primeira atualização para a v0.4.6, recarregue a aba depois da reinicialização do serviço. Digite seu usuário e senha e clique em **Entrar**. O sistema conserva a conta administrativa e as contas de consulta existentes.
+
+- O botão **Sair** fica no cabeçalho das cinco páginas web. Ele encerra a sessão desse navegador, inclusive a escuta em outras abas do mesmo perfil. O acesso em outros dispositivos é independente.
+- Após 15 minutos sem interação a sessão expira. Cliques, toques, uso da roda do mouse e teclas renovam o prazo. No último minuto, clique em **Continuar** para permanecer conectado. As consultas automáticas e a reprodução de áudio não prolongam a sessão.
+- Salve alterações antes de sair ou de se afastar. A expiração descarta edições pendentes. O monitoramento, a gravação do histórico, o HDMI e o Telegram seguem funcionando.
+- O serviço guarda as sessões em memória e invalida os acessos quando reinicia. No HTTPS, o cookie de sessão usa Secure, HttpOnly e SameSite=Strict. O painel deixou de aceitar autenticação HTTP Basic. Integrações externas que enviavam esse cabeçalho precisam adotar o novo fluxo de sessão.
+- Após seis tentativas incorretas de login a partir do mesmo endereço, aguarde até 30 segundos. Use um perfil de navegador separado em estações compartilhadas e não salve a senha administrativa nelas.
+
 ## Usuários de consulta
 
 1. Entre no painel HTTPS com o usuário administrador `fm` e a senha que já utiliza.
 2. Em **Configurações → Usuários de consulta**, digite um nome e a senha escolhida. Clique em **Cadastrar usuário**. O cadastro entra em vigor imediatamente.
-3. Abra o endereço do painel em uma janela privativa ou em outro perfil de navegador e entre com a nova conta. No computador da equipe, mantenha apenas o login de consulta. O navegador pode reutilizar a autenticação de outras abas abertas no mesmo perfil.
+3. Clique em **Sair** e entre com a nova conta. Para conferir os dois perfis simultaneamente, abra a segunda conta em uma janela privativa.
 
 Use até 48 caracteres no nome, incluindo letras, números, ponto, hífen ou sublinhado. O nome `fm` é reservado. A senha deve ser preenchida e não há regras de complexidade. Prefira uma frase fácil de lembrar, exclusiva da conta. A opção **Mostrar** revela apenas a senha que está sendo digitada.
 

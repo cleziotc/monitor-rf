@@ -48,7 +48,7 @@ export FM_PASSWORD
 python3 monitor.py --bind "$FM_BIND" --live
 ~~~
 
-Acesse http://IP-DO-BTV:8080 pelo navegador, substituindo IP-DO-BTV pelo endereço do equipamento. O modo HTTP usa autenticação básica sem criptografia. Restrinja-o à bancada isolada. Na rede de operação use HTTPS com certificado confiável para o nome ou endereço acessado, mantendo os arquivos de chave fora do repositório. Não exponha o painel na internet.
+Acesse http://IP-DO-BTV:8080 pelo navegador, substituindo IP-DO-BTV pelo endereço do equipamento. No modo HTTP, o formulário de entrada e a sessão trafegam sem criptografia. Restrinja-o à bancada isolada. Na rede de operação use HTTPS com certificado confiável para o nome ou endereço acessado, mantendo os arquivos de chave fora do repositório. Não exponha o painel na internet.
 
 Para o Telegram, use um bot próprio já iniciado com /start no chat privado, sem webhook ou outro leitor de atualizações. Pare a instância anterior com Ctrl+C, mantenha as variáveis do painel e execute com os caminhos do seu certificado. Sem Telegram, retire --telegram. Não compartilhe o token nem grave segredos no Git.
 

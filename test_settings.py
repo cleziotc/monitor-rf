@@ -1,4 +1,4 @@
-import base64
+from test_sessions import login
 import http.client
 import json
 from pathlib import Path
@@ -100,11 +100,12 @@ class Settings(unittest.TestCase):
         threading.Thread(target=server.serve_forever,args=(.02,),daemon=True).start()
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
+        access = {} if display else login(server.server_address,'senha')
         def fetch(path,body=None,status=200,auth=True,header=True):
             c=http.client.HTTPConnection(*server.server_address,timeout=3)
             headers={}
             if auth:
-                headers['Authorization']='Basic '+base64.b64encode(b'fm:senha').decode()
+                headers.update(access)
             if header:
                 headers['X-FM-Panel']='1'
             c.request('GET' if body is None else 'POST',path,json.dumps(body) if body is not None else None,headers)
@@ -119,7 +120,7 @@ class Settings(unittest.TestCase):
         get=self.server()
         local=self.server(True)
         for path in ('/configuracoes','/atualizacoes','/settings','/updates'):
-            get(path,auth=False,status=401)
+            get(path,auth=False,status=303 if path in monitor.WEB_PAGES else 401)
             local(path,status=404)
             get(path)
         for path in ('/receivers','/telegram','/telegram/test','/update/check'):

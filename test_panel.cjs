@@ -158,6 +158,7 @@ async function adminTest(path){
 }
 adminTest('/configuracoes').then(()=>adminTest('/atualizacoes'))
 require('./test_display.cjs')
+require('./test_login.cjs')
 require('./test_archive.cjs')
 
 // Navegador real com API local simulada. Valida o campo de horário nativo,

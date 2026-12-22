@@ -1,4 +1,4 @@
-import base64
+from test_sessions import login
 import copy
 import http.client
 import json
@@ -132,7 +132,7 @@ class Bench(unittest.TestCase):
                     client.close()
             try:
                 self.assertEqual(call('GET','/state')[0],401)
-                h={'Authorization':'Basic '+base64.b64encode(b'fm:example-test').decode()}
+                h=login(srv.server_address,'example-test')
                 self.assertIn(b'data-api="on"',call('GET','/',h)[1])
                 self.changes[0]['limits']['pilot']=-39
                 body=json.dumps(self.changes)
