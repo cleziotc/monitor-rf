@@ -1,5 +1,8 @@
 """Uma cadeia de recepção contínua por dongle, em blocos de 250 ms."""
+import ctypes
 import math
+from pathlib import Path
+import re
 import os
 import queue
 import select
@@ -162,6 +165,107 @@ class AudioFeed:
                     self._stop()
 
 
+# No B13 a segunda porta externa passa pelo hub interno. O endereço /dev/bus/usb
+# muda a cada conexão. As duas unidades podem anunciar o mesmo número de série.
+BTV_PORTS = ('1-2', '1-1.4')
+USB_SYS = Path('/sys/bus/usb/devices')
+
+
+class PortError(OSError):
+    """Mensagem curta e segura para o painel e os alertas."""
+
+
+def channel_ports(rows, dedicated, override=None):
+    if override is not None:
+        ports = tuple(p.strip() for p in override.split(','))
+        if (len(ports) != 2 or ports[0] == ports[1] or
+                any(not re.fullmatch(r'[1-9]\d{0,2}-[1-9]\d{0,2}(?:\.[1-9]\d{0,2}){0,6}', p)
+                    for p in ports)):
+            raise ValueError('FM_USB_PORTS exige duas portas distintas, por exemplo 1-2,1-1.4')
+        return ports
+    devices = [p['device'] for p in rows]
+    if dedicated and set(devices) == {'0', '1'}:
+        return tuple(BTV_PORTS[int(d)] for d in devices)
+    return (None, None)
+
+
+class _Descriptor(ctypes.Structure):
+    # libusb_device_descriptor, em ordem nativa.
+    _fields_ = [('header', ctypes.c_ubyte * 8),
+                ('vendor', ctypes.c_uint16), ('product', ctypes.c_uint16),
+                ('tail', ctypes.c_ubyte * 6)]
+
+
+def usb_order():
+    """Ordem do libusb usado por rtl_sdr. Não ordenar por devnum ou pelo lsusb."""
+    lib = ctypes.CDLL('libusb-1.0.so.0')
+    ptr = ctypes.c_void_p
+    ctx = ptr()
+    devices = ctypes.POINTER(ptr)()
+    lib.libusb_get_device_list.restype = ctypes.c_ssize_t
+    lib.libusb_get_bus_number.restype = ctypes.c_uint8
+    lib.libusb_get_device_address.restype = ctypes.c_uint8
+    lib.libusb_free_device_list.restype = None
+    lib.libusb_exit.restype = None
+    if lib.libusb_init(ctypes.byref(ctx)) != 0:
+        raise OSError('libusb indisponível')
+    try:
+        count = lib.libusb_get_device_list(ctx, ctypes.byref(devices))
+        if count < 0:
+            raise OSError('Falha na enumeração USB')
+        try:
+            order = []
+            for i in range(count):
+                dev = ptr(devices[i])
+                desc = _Descriptor()
+                if lib.libusb_get_device_descriptor(dev, ctypes.byref(desc)) != 0:
+                    raise OSError('Descritor USB indisponível')
+                if desc.vendor == 0x0bda and desc.product in (0x2832, 0x2838):
+                    bus = lib.libusb_get_bus_number(dev)
+                    address = lib.libusb_get_device_address(dev)
+                    order.append(f'/dev/bus/usb/{bus:03d}/{address:03d}')
+            return order
+        finally:
+            lib.libusb_free_device_list(devices, 1)
+    finally:
+        lib.libusb_exit(ctx)
+
+
+def port_node(port):
+    try:
+        address = int((USB_SYS / port / 'devnum').read_text())
+        return f'/dev/bus/usb/{int(port.split("-")[0]):03d}/{address:03d}'
+    except (ValueError, OSError) as exc:
+        raise PortError(f'Sem receptor na USB {port}') from exc
+
+
+def port_target(port):
+    node = port_node(port)
+    try:
+        index = usb_order().index(node)
+    except (OSError, ValueError) as exc:
+        raise PortError(f'RTL-SDR indisponível na USB {port}') from exc
+    return str(index), node
+
+
+def check_port(pid, port, node):
+    # A lista de rtl_sdr é independente. Só liberar I/Q após verificar o
+    # descritor realmente aberto e confirmar que a porta não mudou no intervalo.
+    try:
+        handles = set()
+        for fd in (Path('/proc') / str(pid) / 'fd').iterdir():
+            try:
+                dest = os.readlink(fd)
+            except FileNotFoundError:
+                continue
+            if dest.startswith('/dev/bus/usb/'):
+                handles.add(dest)
+    except OSError as exc:
+        raise PortError(f'Falha ao verificar USB {port}') from exc
+    if handles != {node} or port_node(port) != node:
+        raise PortError(f'Receptor divergente na USB {port}')
+
+
 def command(preset):
     return ['rtl_sdr', '-d', preset['device'], '-f', str(round(preset['mhz']*1e6)-RATE),
             '-g', '0' if preset.get('agc') else str(preset['gain']),
@@ -182,13 +286,19 @@ def read_block(fd):
     return buf
 
 
-def stream(preset, audio=None):
+def stream(preset, audio=None, port=None):
+    if port:
+        index, node = port_target(port)
+        preset = dict(preset, device=index)
     # stderr herdado, sem risco de bloquear um pipe de diagnóstico cheio.
     with subprocess.Popen(command(preset), stdout=subprocess.PIPE, bufsize=0) as proc:
         try:
             fd = proc.stdout.fileno()
             for _ in range(2):
                 read_block(fd)
+            if port:
+                check_port(proc.pid, port, node)
+                print(f"USB {port} confirmada · {node} · {preset['mhz']} MHz · PID {proc.pid}", flush=True)
             origin = time.monotonic()
             blocks = 0
             while True:

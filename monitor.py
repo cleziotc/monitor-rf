@@ -513,7 +513,8 @@ class Sessions:
 
 
 class Monitor:
-    def __init__(self, rows, emit, live=False, config=None, history=None):
+    def __init__(self, rows, emit, live=False, config=None, history=None, ports=(None, None)):
+        self.ports = ports
         self.history = history
         self.lock = threading.RLock()
         self.log = []
@@ -731,6 +732,7 @@ def daily_notice(now, stations, closed, ongoing, page=1, dropped=0):
 
 def worker(monitor, i):
     c = monitor.channels[i]
+    port = monitor.ports[i]
     if not monitor.live:
         m = radio.inspect(radio.synthetic())
         while True:
@@ -741,7 +743,8 @@ def worker(monitor, i):
         with monitor.lock:
             preset, generation, audio = c.p, c.generation, c.audio
         try:
-            with contextlib.closing(radio.stream(preset, audio)) as stream:
+            source = radio.stream(preset, audio, port) if port else radio.stream(preset, audio)
+            with contextlib.closing(source) as stream:
                 for m in stream:
                     with monitor.lock:
                         if generation != c.generation:
@@ -751,7 +754,14 @@ def worker(monitor, i):
             with monitor.lock:
                 if generation != c.generation:
                     continue
-                c.fault('Sem leitura do receptor · ' + type(exc).__name__)
+                if port:
+                    # O fim do fluxo e a ausência nas tentativas seguintes são a mesma ocorrência.
+                    detail = f'Sem leitura do receptor na USB {port}'
+                    if c.error != detail:
+                        print(f'Canal {i+1} · {detail} · {exc!r}', flush=True)
+                    c.fault(detail)
+                else:
+                    c.fault('Sem leitura do receptor · ' + type(exc).__name__)
             time.sleep(3)
 
 
@@ -1565,7 +1575,7 @@ def handler(monitor, password, box=None, display=False):
                 self.reply(200, json.dumps(dict(storage=usage)).encode())
             elif not display and self.path == '/settings':
                 state = monitor.state()
-                data = dict(rows=state['rows'], gains=radio.GAINS, windows=radio.WINDOWS,
+                data = dict(rows=state['rows'], ports=monitor.ports, gains=radio.GAINS, windows=radio.WINDOWS,
                             viewers=viewers.names() if viewers else None,
                             bot=monitor.bot.public() if monitor.bot else None)
                 self.reply(200, json.dumps(data).encode())
@@ -1690,7 +1700,8 @@ def main():
     archive = appliance.History(config.with_suffix('.history.sqlite' if args.live else '.demo.sqlite'),
                                 box.thermal if box else None)
     threading.Thread(target=archive.watch, daemon=True).start()
-    monitor = Monitor(rows, bot.emit if bot else print, args.live, config, archive)
+    ports = radio.channel_ports(rows, args.ethernet, os.getenv('FM_USB_PORTS')) if args.live else (None, None)
+    monitor = Monitor(rows, bot.emit if bot else print, args.live, config, archive, ports)
     monitor.bot = bot
     endpoint = ('127.0.0.1',8091) if box else (str(args.bind),args.port)
     web = handler(monitor,password,box)

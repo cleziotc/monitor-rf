@@ -211,7 +211,7 @@ function fillRadio(){
  <div><small>Piso estimado</small><b id="floor${i}">—</b></div><div><small>Ganho configurado</small><b id="mode${i}">—</b></div></div>
  <p class="hint" id="reading${i}"></p></div></article>`).join('')
  config.rows.forEach((r,i)=>{
-  txt('station'+i,r.name);txt('dev'+i,'Dispositivo '+r.device)
+  txt('station'+i,r.name);txt('dev'+i,config.ports?.[i]?'USB '+config.ports[i]:'Dispositivo '+r.device)
   for(const k of ['name','ppm'])$(k+i).value=r[k]
   $('mhz'+i).value=num(r.mhz)
   const gains=[...new Set([...config.gains,r.gain])].sort((a,b)=>a-b)

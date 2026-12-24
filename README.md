@@ -1,16 +1,24 @@
 # Monitor RF • FM Sentinela
 
 **Monitor autônomo de recepção FM**
-Versão **0.4.9** · BTV B13 · Linux ARM64 · dois receptores dedicados · Ethernet · HDMI
+Versão **0.4.10** · BTV B13 · Linux ARM64 · dois receptores dedicados · Ethernet · HDMI
 
 O objetivo é responder a duas perguntas de operação. O sinal de cada emissora chega ao ponto de escuta? Há áudio mesmo quando a portadora continua presente? O equipamento acompanha simultaneamente as duas frequências pelo ar, registra alterações de estado e envia alertas e recuperações pelo Telegram. O painel também funciona sem internet.
 
 | Canal | Emissora inicial | Frequência inicial | Receptor |
 | --- | --- | ---: | --- |
-| 01 | Classic Pan | 88,3 MHz | Dedicado |
-| 02 | Jovem Pan | 91,1 MHz | Dedicado |
+| 01 | Classic Pan | 88,3 MHz | USB `1-2` |
+| 02 | Jovem Pan | 91,1 MHz | USB `1-1.4` |
 
 Cada receptor permanece sintonizado em sua emissora. O projeto dispensa servidor externo, Proxmox, Zabbix e Wi-Fi. Uma falha de recepção neste ponto, isoladamente, não comprova que o transmissor saiu do ar.
+
+## Portas USB no BTV B13
+
+Na instalação dedicada (`--live --ethernet`), os seletores originais 0 e 1 passam a representar as portas da tabela. A associação é por canal, mesmo que o nome ou a frequência seja alterado. Para inverter as portas ou usar outra topologia, defina por exemplo `FM_USB_PORTS=1-1.4,1-2` em `/etc/monitor-rf/monitor.env` e reinicie o serviço. A primeira porta é a do canal 01. O mapa explícito prevalece sobre os seletores. Sem essa variável, seletores personalizados por série e a execução avulsa continuam com a seleção anterior.
+
+Confira os dois caminhos no Linux com `lsusb -t` e os nomes em `/sys/bus/usb/devices/`. Para este B13, a porta 2 do barramento 1 é `1-2` e a porta 4 do hub na porta 1 é `1-1.4`. Um hub externo muda esses caminhos. Não use o número temporário de dispositivo (Dev). O perfil foi desenvolvido para dongles Realtek 0bda:2838 ou 0bda:2832, com libusb e acesso do serviço aos descritores dos próprios processos em /proc. Evite misturar outros modelos de SDR na mesma máquina.
+
+Em **Configurações** confira o caminho de cada receptor. O serviço só libera dados após confirmar a porta aberta e registra a associação em `journalctl -u monitor-rf.service`. Se faltar uma porta, o canal aguarda e tenta de novo a cada três segundos. Faça o primeiro teste com ambos conectados, depois teste cada um sozinho. Reconecte na mesma porta e confirme a recuperação do canal correto. O vínculo não elimina uma desconexão elétrica.
 
 ## Atualização pelo painel
 
@@ -94,4 +102,4 @@ O repositório contém o software e os serviços para Linux. Não é uma imagem 
 | [admin.html](admin.html) | Configurações dos receptores, Telegram e atualizações na LAN |
 | [deploy](deploy) | Serviços systemd e tela exclusiva |
 | [scripts](scripts) | Instalação, atualização, empacotamento e publicação |
-| [Notas da versão](docs/releases/v0.4.9.md) | Alterações e escopo da validação |
+| [Notas da versão](docs/releases/v0.4.10.md) | Alterações e escopo da validação |
